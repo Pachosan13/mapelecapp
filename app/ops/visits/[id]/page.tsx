@@ -319,9 +319,16 @@ export default async function OpsVisitDetailPage({
   return (
     <div className="min-h-screen p-8">
       <div className="mb-6">
-        <Link href={buildingHref} className="text-sm text-gray-500">
-          ← Volver al building
-        </Link>
+        {/* William, 2-dic-2026: entraba desde la agenda de un día y "volver" lo sacaba al
+            edificio. Ahora el primero regresa a la agenda de la fecha de la visita. */}
+        <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500">
+          {visit.scheduled_for ? (
+            <Link href={`/ops/visits?date=${visit.scheduled_for}`}>
+              ← Volver a la agenda del {formatDateOnlyLabel(visit.scheduled_for)}
+            </Link>
+          ) : null}
+          <Link href={buildingHref}>Ver el building →</Link>
+        </div>
         <h1 className="mt-2 text-2xl font-bold">Visita</h1>
         <p className="text-gray-600">
           {buildingName} · {templateName}

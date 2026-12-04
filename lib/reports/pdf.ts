@@ -1,6 +1,7 @@
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb, RGB } from "pdf-lib";
 import { systemLabel } from "@/lib/equipment/systems";
 import { agruparFilas, valorConUnidad } from "@/lib/reports/filasPdf";
+import { textoPdf } from "@/lib/reports/textoPdf";
 
 /* ──────────────────────────────────────────────────────────
    SEMCO — Informe de Servicio Técnico
@@ -26,15 +27,7 @@ const MARGIN = 50;
 const FOOTER_Y = 38;
 const CONTENT_BOTTOM = 64; // keep clear of footer
 
-const sanitize = (value: string) =>
-  (value ?? "")
-    .replace(/✅/g, "Sí")
-    .replace(/❌/g, "No")
-    .replace(/[︀-️]/g, "")
-    .replace(/\p{Extended_Pictographic}/gu, "")
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[–—]/g, "-");
+const sanitize = textoPdf;
 
 // ── Input shapes (subset of lib/reports/serviceReport types) ──
 export type PdfResponseValue = {
