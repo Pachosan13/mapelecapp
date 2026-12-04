@@ -5,6 +5,8 @@ import { panamaDay } from "@/lib/dates/panamaDay";
 import { getCrewsWithDisplay } from "@/lib/crews/withMembers";
 import { formatCrewLabel } from "@/lib/formatters/crewLabel";
 import { fetchAllRows } from "@/lib/db/fetchAllRows";
+import { buscarVencidasSinDatos } from "@/lib/visits/vencidas";
+import CancelarVencidasButton from "./CancelarVencidasButton";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +56,7 @@ export default async function VisitasAbiertasPage() {
     )
   );
 
-  const [responsesResult, profilesResult, crewsResult, allTechsResult] =
+  const [responsesResult, profilesResult, crewsResult, allTechsResult, vencidas] =
     await Promise.all([
       visitIds.length > 0
         ? fetchAllRows<{ visit_id: string | null; item_id: string | null }>((desde, hasta) =>
@@ -76,6 +78,8 @@ export default async function VisitasAbiertasPage() {
         .from("profiles")
         .select("user_id,full_name,home_crew_id,created_at")
         .eq("role", "tech"),
+      // Planeadas o iniciadas, de días anteriores, sin una respuesta ni una foto.
+      buscarVencidasSinDatos(today),
     ]);
 
   const filledByVisit = new Map<string, number>();
@@ -161,6 +165,21 @@ export default async function VisitasAbiertasPage() {
           Error cargando visitas: {error.message}
         </div>
       ) : null}
+
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded border border-amber-100 bg-amber-50/40 p-4 text-sm">
+        <div>
+          <div className="font-medium text-gray-900">
+            Vencidas sin datos: {vencidas.ids.length}
+          </div>
+          <div className="text-gray-600">
+            Visitas planeadas o iniciadas de días anteriores a hoy en las que nadie llenó nada.
+          </div>
+          {vencidas.error ? (
+            <div className="text-red-700">No se pudieron contar: {vencidas.error}</div>
+          ) : null}
+        </div>
+        <CancelarVencidasButton cuantas={vencidas.ids.length} />
+      </div>
 
       <div className="mb-6 flex flex-wrap gap-6 rounded border p-4 text-sm">
         <div>
