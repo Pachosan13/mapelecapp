@@ -2,10 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { panamaDay } from "@/lib/dates/panamaDay";
 import { MOTIVO_VENCIDAS } from "@/lib/visits/cancelar";
-import { buscarVencidasSinDatos } from "@/lib/visits/vencidas";
+import { buscarVencidasSinDatos, cancelarEnBloque } from "@/lib/visits/vencidas";
 
 export type CancelarVencidasResult = { error: string | null; canceladas: number };
 
@@ -25,24 +24,8 @@ export async function cancelarVencidasSinDatos(): Promise<CancelarVencidasResult
   if (error) return { error, canceladas: 0 };
   if (ids.length === 0) return { error: null, canceladas: 0 };
 
-  const admin = createAdminClient();
-  const ahora = new Date().toISOString();
-  let canceladas = 0;
-  for (let i = 0; i < ids.length; i += 100) {
-    const { data, error: updError } = await admin
-      .from("visits")
-      .update({
-        status: "cancelled",
-        cancelled_at: ahora,
-        cancelled_by: user.id,
-        cancel_reason: MOTIVO_VENCIDAS,
-      })
-      .in("id", ids.slice(i, i + 100))
-      .in("status", ["planned", "in_progress"])
-      .select("id");
-    if (updError) return { error: updError.message, canceladas };
-    canceladas += data?.length ?? 0;
-  }
+  const r = await cancelarEnBloque(ids, user.id, MOTIVO_VENCIDAS);
+  if (r.error) return r;
 
   revalidatePath("/ops/visits");
   revalidatePath("/ops/visitas-abiertas");
@@ -50,5 +33,5 @@ export async function cancelarVencidasSinDatos(): Promise<CancelarVencidasResult
   revalidatePath("/ops/dashboard");
   revalidatePath("/tech/today");
   revalidatePath("/dir/overview");
-  return { error: null, canceladas };
+  return r;
 }

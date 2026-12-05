@@ -1,6 +1,7 @@
 {
   "crons": [
     { "path": "/api/cron/envio-automatico", "schedule": "0 23 * * *" },
-    { "path": "/api/cron/envio-automatico?pasada=2", "schedule": "15 23 * * *" }
+    { "path": "/api/cron/envio-automatico?pasada=2", "schedule": "15 23 * * *" },
+    { "path": "/api/cron/descartar-sin-abrir", "schedule": "0 23 * * *" }
   ]
 }
