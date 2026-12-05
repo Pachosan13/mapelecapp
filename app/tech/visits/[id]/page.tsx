@@ -40,6 +40,7 @@ import RecorridoTable from "./RecorridoTable";
 import CompleteVisitButton from "./CompleteVisitButton";
 import FrecuenciaSelector from "./FrecuenciaSelector";
 import NotaFoto from "./NotaFoto";
+import { numerarEvidencia } from "@/lib/media/numerar";
 import OfflinePhotoCapture from "./OfflinePhotoCapture";
 import SignaturePad from "./SignaturePad";
 import type { Database } from "@/lib/database.types";
@@ -851,6 +852,14 @@ export default async function TechVisitPage({
       };
     })
   );
+  // «Foto N», igual que en el PDF (lib/media/numerar). Se numera sobre TODA la
+  // evidencia de la visita con una consulta liviana aparte: la lista de arriba trae
+  // las 50 más nuevas y, si hubiera más, numerar sobre ella desalinearía el PDF.
+  const { data: filasParaNumerar } = await supabase
+    .from("media")
+    .select("id,kind,created_at")
+    .eq("visit_id", visit.id);
+  const numeroDeFoto = numerarEvidencia(filasParaNumerar ?? []);
   // Las firmas de recibido se muestran aparte de la evidencia fotográfica.
   const mediaWithUrls = allMediaWithUrls.filter((m) => m.kind !== "signature");
   const signaturesWithUrls = allMediaWithUrls.filter((m) => m.kind === "signature");
@@ -1248,6 +1257,13 @@ export default async function TechVisitPage({
 
             <div className="mt-4">
               <p className="text-sm font-medium text-gray-800">Evidencia subida</p>
+              {mediaWithUrls.length > 0 ? (
+                <p className="mt-1 text-xs text-gray-500">
+                  Cada foto lleva su número y sale igual en el informe. Si en
+                  Observaciones reportas una falla, escribe «ver foto 2» para que el
+                  cliente la encuentre.
+                </p>
+              ) : null}
               {mediaWithUrls.length === 0 ? (
                 <p className="mt-2 text-sm text-gray-500">Sin evidencia todavía.</p>
               ) : (
@@ -1259,7 +1275,14 @@ export default async function TechVisitPage({
                     >
                      <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate font-medium">{media.storage_path.split("/").pop()}</p>
+                        <p className="truncate font-medium">
+                          {numeroDeFoto.get(media.id) ? (
+                            <span className="mr-1.5 rounded bg-slate-800 px-1.5 py-0.5 text-xs font-semibold text-white">
+                              Foto {numeroDeFoto.get(media.id)}
+                            </span>
+                          ) : null}
+                          {media.storage_path.split("/").pop()}
+                        </p>
                         <p className="text-xs text-gray-500">
                           {media.system ? (
                             <span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">

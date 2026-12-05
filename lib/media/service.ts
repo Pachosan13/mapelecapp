@@ -89,6 +89,8 @@ type UploadMediaParams = {
   system?: string | null;
   label?: string | null;
   signerRole?: SignerRole | null;
+  /** Nota interna del técnico escrita al tomar la foto. Nunca sale en el PDF. */
+  notaTecnico?: string | null;
 };
 
 type ListMediaParams = {
@@ -227,6 +229,7 @@ export async function uploadMedia(params: UploadMediaParams): Promise<{
       system: params.system ?? null,
       label: params.label ?? null,
       signer_role: params.signerRole ?? null,
+      nota_tecnico: params.notaTecnico ?? null,
     })
     .select(
       "id,building_id,visit_id,service_report_id,equipment_id,kind,storage_path,mime_type,size_bytes,captured_at,created_by,created_at,system,label,nota_tecnico,signer_role"

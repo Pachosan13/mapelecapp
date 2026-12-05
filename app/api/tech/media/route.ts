@@ -71,12 +71,17 @@ export async function POST(req: NextRequest) {
   }
 
   if (!esFirma) {
+    // Comentario escrito al tomar la foto (4-dic-2026). Opcional: las fotos que ya
+    // estaban en la cola de un equipo no lo traen y suben igual que siempre.
+    const notaTecnico =
+      String(form.get("nota_tecnico") ?? "").trim().slice(0, 500) || null;
     const { error } = await uploadMedia({
       buildingId: visit.building_id,
       visitId: visit.id,
       file,
       kind: "evidence",
       system,
+      notaTecnico,
     });
     if (error) {
       return NextResponse.json({ ok: false, error }, { status: 400 });
