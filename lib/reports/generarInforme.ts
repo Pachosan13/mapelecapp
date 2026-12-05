@@ -15,6 +15,7 @@ import {
   type PdfResponseValue,
 } from "@/lib/reports/pdf";
 import { nombreArchivoInforme } from "@/lib/reports/nombreArchivo";
+import { numerarEvidencia } from "@/lib/media/numerar";
 
 // Armado del informe PDF. Vivía dentro de la ruta GET /api/reports/service-report; se sacó
 // aquí para que el envío al cliente por correo adjunte EXACTAMENTE el mismo PDF que se
@@ -125,6 +126,8 @@ if (error || !data) {
   const mediaByVisitId = new Map<
     string,
     Array<{
+      id: string;
+      created_at: string;
       storage_path: string;
       mime_type: string;
       size_bytes: number;
@@ -141,7 +144,7 @@ if (error || !data) {
   if (allVisitIds.length > 0) {
     const { data: mediaRows } = await db
       .from("media")
-      .select("visit_id,storage_path,mime_type,size_bytes,kind,system,label,signer_role")
+      .select("id,created_at,visit_id,storage_path,mime_type,size_bytes,kind,system,label,signer_role")
       .eq("building_id", effBuildingId)
       .in("visit_id", allVisitIds)
       .order("created_at", { ascending: true });
@@ -159,6 +162,8 @@ if (error || !data) {
       }
       if (!mediaByVisitId.has(row.visit_id)) mediaByVisitId.set(row.visit_id, []);
       mediaByVisitId.get(row.visit_id)!.push({
+        id: row.id,
+        created_at: row.created_at,
         storage_path: row.storage_path,
         mime_type: row.mime_type,
         size_bytes: row.size_bytes,
@@ -213,10 +218,13 @@ if (error || !data) {
       }
 
       const mediaList = mediaByVisitId.get(visit.id) ?? [];
+      // «Foto N»: el mismo número que ve el técnico en su pantalla (lib/media/numerar).
+      const numeros = numerarEvidencia(mediaList);
       const media = [];
       for (const m of mediaList) {
         const image = await downloadImage(m.storage_path, m.mime_type);
         media.push({
+          numero: numeros.get(m.id) ?? null,
           name: m.storage_path.split("/").pop() || m.storage_path,
           sizeMb: (m.size_bytes / 1024 / 1024).toFixed(2),
           system: m.system,

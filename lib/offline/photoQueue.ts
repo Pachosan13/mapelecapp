@@ -37,6 +37,14 @@ export type QueuedPhoto = {
    * la reintenta o la quita. Una foto no se tira sin que su dueño lo sepa.
    */
   error?: string;
+  /**
+   * Comentario que el técnico escribió AL TOMAR la foto (4-dic-2026, pedido de un
+   * técnico vía William: «demora mucho en guardar… que se tome la foto y de una vez
+   * se pueda escribir el comentario»). Viaja con la foto y se guarda en
+   * `media.nota_tecnico`: interna, la ve el gerente, NO sale en el PDF. Ausente en
+   * las fotos encoladas antes de este cambio, y suben igual.
+   */
+  nota?: string | null;
 };
 
 const DB_NAME = "semco-photos";

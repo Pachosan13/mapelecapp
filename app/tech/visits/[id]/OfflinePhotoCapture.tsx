@@ -50,6 +50,11 @@ export default function OfflinePhotoCapture({
   // 6-ago-2026). La elección se queda pegada entre fotos: solo se toca al cambiar
   // de sistema, no en cada disparo.
   const [system, setSystem] = useState("");
+  // Comentario de la próxima foto (4-dic-2026). Antes el técnico esperaba a que la
+  // foto subiera para recién poder anotarla abajo; ahora lo escribe ANTES de
+  // dispararla y viaja con ella en la cola. Se limpia al encolar: cada foto, su nota.
+  const [comentario, setComentario] = useState("");
+  const [comentarioPegado, setComentarioPegado] = useState(false);
   const [photos, setPhotos] = useState<QueuedPhoto[]>([]);
   const urls = useRef<Map<string, string>>(new Map());
   const [, forceRerender] = useState(0);
@@ -93,6 +98,7 @@ export default function OfflinePhotoCapture({
         fd.append("file", new File([p.blob], p.name || "foto.jpg", { type: p.type }));
         fd.append("visit_id", p.visitId);
         if (p.system) fd.append("system", p.system);
+        if (p.nota) fd.append("nota_tecnico", p.nota);
         // Las firmas viajan por esta misma cola desde el 3-ago-2026. Sin `kind`
         // el endpoint las trata como evidencia, que es lo correcto para las fotos
         // que ya estaban encoladas antes del cambio.
@@ -155,6 +161,7 @@ export default function OfflinePhotoCapture({
     if (files.length === 0) return;
     // Cinturón además del input deshabilitado: sin sistema no se encola nada.
     if (!system) return;
+    const nota = comentario.trim().slice(0, 500) || null;
     for (const original of files) {
       if (original.size === 0) continue;
       // Achicar ANTES de encolar: así no viaja por el enlace del sótano una foto
@@ -171,6 +178,7 @@ export default function OfflinePhotoCapture({
         type: f.type || "image/jpeg",
         size: f.size,
         blob: f,
+        nota,
         ...(noCabe
           ? {
               error: `Pesa ${(f.size / 1024 / 1024).toFixed(1)}MB y el máximo es ${(
@@ -181,6 +189,10 @@ export default function OfflinePhotoCapture({
             }
           : {}),
       }).catch(() => null);
+    }
+    if (nota) {
+      setComentario("");
+      setComentarioPegado(true);
     }
     await refresh();
     void flush();
@@ -224,6 +236,31 @@ export default function OfflinePhotoCapture({
             </option>
           ))}
         </select>
+      </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium text-gray-600">
+          Comentario de la foto{" "}
+          <span className="font-normal text-gray-400">
+            (opcional · escríbelo antes de tomarla y se sube con ella · no sale en el informe)
+          </span>
+        </label>
+        <textarea
+          value={comentario}
+          disabled={disabled}
+          rows={2}
+          maxLength={500}
+          placeholder="Ej: fuga en el sello de la bomba 2"
+          onChange={(e) => {
+            setComentario(e.target.value);
+            setComentarioPegado(false);
+          }}
+          className="block w-full rounded border px-3 py-2 text-sm disabled:bg-gray-100"
+        />
+        {comentarioPegado ? (
+          <p className="mt-1 text-xs font-medium text-green-700">
+            Comentario guardado con la foto.
+          </p>
+        ) : null}
       </div>
       <input
         type="file"

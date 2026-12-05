@@ -62,6 +62,12 @@ export type PdfVisitBlock = {
     system: string | null;
     /** Nota corta opcional del técnico sobre la foto. */
     label: string | null;
+    /**
+     * «Foto N», el mismo número que ve el técnico (lib/media/numerar). Permite que
+     * una observación diga «ver foto 2» (William, 4-dic-2026). Opcional: sin él,
+     * el pie sale como antes.
+     */
+    numero?: number | null;
     image: { bytes: Uint8Array; isPng: boolean } | null;
   }>;
   mediaCount: number;
@@ -638,7 +644,8 @@ async function evidenceBlock(c: Ctx, v: PdfVisitBlock) {
       // Pie de foto: el sistema en negrita y, si el técnico la anotó, su nota.
       // Cuando la foto vino sin sistema se DICE, en vez de dejar el hueco mudo que
       // obliga al gerente a adivinar.
-      const sysText = m.system ? systemLabel(m.system) : "Sistema sin especificar";
+      const sysBase = m.system ? systemLabel(m.system) : "Sistema sin especificar";
+      const sysText = m.numero ? `Foto ${m.numero} · ${sysBase}` : sysBase;
       const capY = c.y - cellH - 10;
       draw(c, sysText, cx, capY, 7.5, c.bold, m.system ? NAVY_500 : AMBER);
       const note = (m.label ?? "").trim();

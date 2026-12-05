@@ -21,6 +21,7 @@ import {
   listMedia,
 } from "@/lib/media/service";
 import { systemLabel } from "@/lib/equipment/systems";
+import { numerarEvidencia } from "@/lib/media/numerar";
 import type { Database } from "@/lib/database.types";
 import { fetchAllRows } from "@/lib/db/fetchAllRows";
 import { formatChecklistValue } from "@/lib/formatters/checklistLabels";
@@ -315,6 +316,12 @@ export default async function OpsVisitReportPage({
     ? `/ops/buildings/${visit.building_id}/history`
     : "/ops/buildings";
   const { data: mediaRows } = await listMedia({ visitId: visit.id, limit: 50 });
+  // «Foto N», el mismo número del PDF y de la pantalla del técnico (lib/media/numerar).
+  const { data: filasParaNumerar } = await supabase
+    .from("media")
+    .select("id,kind,created_at")
+    .eq("visit_id", visit.id);
+  const numeroDeFoto = numerarEvidencia(filasParaNumerar ?? []);
   // 8 horas, no 15 minutos. El enlace se firmaba al pintar la página, así que un
   // gerente que dejaba el informe abierto y volvía al rato encontraba "Ver archivo"
   // muerto — se leía como que el archivo había desaparecido (William, 6-ago-2026).
@@ -431,9 +438,13 @@ export default async function OpsVisitReportPage({
                   {media.kind === "signature" ? (
                     <p className="font-medium">Firma de recibido</p>
                   ) : media.system ? (
-                    <p className="font-medium">{systemLabel(media.system)}</p>
+                    <p className="font-medium">
+                      {numeroDeFoto.get(media.id) ? `Foto ${numeroDeFoto.get(media.id)} · ` : ""}
+                      {systemLabel(media.system)}
+                    </p>
                   ) : (
                     <p className="font-medium text-amber-700">
+                      {numeroDeFoto.get(media.id) ? `Foto ${numeroDeFoto.get(media.id)} · ` : ""}
                       Sistema sin especificar
                     </p>
                   )}
