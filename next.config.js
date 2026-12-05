@@ -25,6 +25,8 @@ const nextConfig = {
     // envío reventaba con 500 (16-oct-2026) aunque en local, que lee el disco entero, pasaba.
     outputFileTracingIncludes: {
       "/ops/visits/[id]": ["./public/logosemco.png"],
+      // El envío automático de las 6 p. m. arma el mismo PDF (5-dic-2026).
+      "/api/cron/envio-automatico": ["./public/logosemco.png"],
     },
   },
   env: {

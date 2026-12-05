@@ -73,23 +73,29 @@ export async function generarInformePdf(params: {
   visitId?: string;
   buildingId?: string;
   reportDate?: string;
-  userId: string;
+  userId: string | null;
   lecturaSolo: boolean;
+  /**
+   * El envío automático de las 6 p. m. (lib/envios/enviarAutomatico.ts): no hay usuario con
+   * sesión, así que lee con el cliente de administración, pero SÍ escribe como un gerente
+   * (crea el `service_reports` del día si falta), para que el PDF salga igual que el del botón.
+   */
+  sistema?: boolean;
 }): Promise<InformeGenerado> {
-  const { visitId, buildingId, reportDate, userId, lecturaSolo } = params;
+  const { visitId, buildingId, reportDate, userId, lecturaSolo, sistema } = params;
 
   // Quién lee los datos del informe: los gerentes y el director, con sus propios permisos;
-  // facturación, con el cliente de administración (no tiene políticas de lectura).
+  // facturación y el envío automático, con el cliente de administración.
   const supabase = await createClient();
-  const db = lecturaSolo
+  const db = lecturaSolo || sistema
     ? (createAdminClient() as unknown as typeof supabase)
     : supabase;
   const dbPublic = db.schema("public");
 
 const { data, error } = await getServiceReportData(
   visitId
-    ? { visitId, userId, lecturaSolo }
-    : { buildingId, reportDate, userId, lecturaSolo }
+    ? { visitId, userId, lecturaSolo, sistema }
+    : { buildingId, reportDate, userId, lecturaSolo, sistema }
 );
 
 if (error || !data) {

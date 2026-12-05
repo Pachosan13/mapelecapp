@@ -23,12 +23,15 @@ export default function EnviarInformeCliente({
   correosEdificio,
   envios,
   remitente,
+  envioAuto = false,
 }: {
   visitId: string;
   correosEdificio: string[];
   envios: EnvioPrevio[];
   /** Correo por el que sale el envío de este gerente; null si no hay ninguno configurado. */
   remitente: string | null;
+  /** La visita entra en el envío automático de las 6 p. m. (lib/envios/automatico.ts). */
+  envioAuto?: boolean;
 }) {
   const configurado = remitente !== null;
   const [correos, setCorreos] = useState(correosEdificio.join(", "));
@@ -80,6 +83,13 @@ export default function EnviarInformeCliente({
           <>
             {" "}Sale desde <span data-testid="enviar-remitente">{remitente}</span> con el PDF adjunto.
           </>
+        ) : null}
+        {envioAuto && !yaEnviado ? (
+          <span className="mt-1 block font-medium text-blue-700" data-testid="enviar-auto">
+            {correosEdificio.length > 0
+              ? "Si nadie lo manda antes, sale solo a las 6 p. m. a los correos guardados del edificio."
+              : "Este edificio no tiene correos guardados, así que no puede salir solo. Mándalo a mano con «Guardar como los correos de este edificio» y los siguientes saldrán solos."}
+          </span>
         ) : null}
       </p>
 

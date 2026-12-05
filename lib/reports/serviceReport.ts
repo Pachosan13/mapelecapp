@@ -168,12 +168,14 @@ export async function getServiceReportData(params: {
    * El llamador debe haber verificado el rol y que la visita esté completada.
    */
   lecturaSolo?: boolean;
+  /** Envío automático: cliente de administración, pero escribe como el modo normal. */
+  sistema?: boolean;
 }): Promise<{ data: ServiceReportData | null; error: string | null }> {
-  const { visitId, userId, lecturaSolo } = params;
+  const { visitId, userId, lecturaSolo, sistema } = params;
   let buildingId = params.buildingId ?? "";
   let reportDate = params.reportDate ?? "";
 
-  const supabase = lecturaSolo
+  const supabase = lecturaSolo || sistema
     ? (createAdminClient() as unknown as Awaited<ReturnType<typeof createClient>>)
     : await createClient();
 

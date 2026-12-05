@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
-import { formatPanamaDateLabel } from "@/lib/dates/panama";
+import { formatPanamaDateLabel, getPanamaDayRange } from "@/lib/dates/panama";
 import { formatDateOnlyLabel } from "@/lib/dates/dateOnly";
 import { getCrewsWithDisplay } from "@/lib/crews/withMembers";
 import { formatAssignmentLabel } from "@/lib/formatters/assignmentLabel";
@@ -10,6 +10,7 @@ import CancelVisitButton from "../CancelVisitButton";
 import EnviarInformeCliente, { type EnvioPrevio } from "./EnviarInformeCliente";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { leerConfigCorreo } from "@/lib/envios/smtp";
+import { leerConfigEnvioAuto } from "@/lib/envios/automatico";
 import type { Database } from "@/lib/database.types";
 import { fetchAllRows } from "@/lib/db/fetchAllRows";
 
@@ -36,6 +37,7 @@ type VisitWithRefs = Pick<
   | "template_id"
   | "scheduled_for"
   | "status"
+  | "completed_at"
   | "cancel_reason"
   | "cancelled_at"
   | "assigned_tech_user_id"
@@ -111,7 +113,7 @@ export default async function OpsVisitDetailPage({
   const { data: visit, error: visitError } = await supabase
     .from("visits")
     .select(
-      "id,building_id,template_id,scheduled_for,status,cancel_reason,cancelled_at,assigned_tech_user_id,assigned_crew_id,building:buildings(id,name),template:visit_templates(id,name)"
+      "id,building_id,template_id,scheduled_for,status,completed_at,cancel_reason,cancelled_at,assigned_tech_user_id,assigned_crew_id,building:buildings(id,name),template:visit_templates(id,name)"
     )
     .eq("id", params.id)
     .maybeSingle<VisitWithRefs>();
@@ -287,6 +289,12 @@ export default async function OpsVisitDetailPage({
   let correosEdificio: string[] = [];
   let envios: EnvioPrevio[] = [];
   let remitente: string | null = null;
+  // Si nadie lo manda, sale solo a las 6 p. m. (lib/envios/automatico.ts): se le avisa al
+  // gerente solo si la visita entra en el envío automático (completada desde ENVIO_AUTO_DESDE).
+  const auto = leerConfigEnvioAuto(process.env);
+  const inicioAuto = auto ? getPanamaDayRange(auto.desde)?.start ?? null : null;
+  const envioAuto =
+    !!inicioAuto && !!visit.completed_at && new Date(visit.completed_at) >= new Date(inicioAuto);
   if (canGenerateReport) {
     // Cada gerente ve por qué cuenta sale SU envío (la suya o la de William): lib/envios/smtp.ts.
     remitente = leerConfigCorreo((await getCurrentUser())?.email)?.user ?? null;
@@ -312,7 +320,7 @@ export default async function OpsVisitDetailPage({
       cuando: formatPanamaDateTime(f.created_at),
       para: f.to_emails,
       ok: f.status === "sent",
-      por: (f.sent_by && nombrePorId.get(f.sent_by)) || "—",
+      por: f.sent_by ? nombrePorId.get(f.sent_by) || "—" : "Automático (6 p. m.)",
     }));
   }
 
@@ -384,6 +392,7 @@ export default async function OpsVisitDetailPage({
           correosEdificio={correosEdificio}
           envios={envios}
           remitente={remitente}
+          envioAuto={envioAuto}
         />
       ) : null}
 
