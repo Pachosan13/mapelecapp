@@ -60,6 +60,35 @@ export function elegirVencidasSinDatos(
     .map((v) => v.id);
 }
 
+export const MOTIVO_DESCARTE_AUTO = "Descartada sola a las 6 p. m.: nadie la abrió ni cargó datos";
+
+/**
+ * Cuáles visitas se descartan solas a las 6 p. m. (William, 5-dic-2026: «se asignó hoy, pero el
+ * técnico ni lo abrió… que el sistema las descarte y el día siguiente yo se las asigno»).
+ * - De días anteriores: la misma regla del botón (`elegirVencidasSinDatos`).
+ * - De hoy: solo las que siguen `planned` (nadie apretó «Iniciar», que necesita señal) y sin
+ *   datos. Una de hoy ya iniciada NO se toca: el técnico puede tener respuestas guardadas en el
+ *   celular sin señal que todavía no llegaron. Si mañana sigue vacía, cae por la regla de arriba.
+ */
+export function elegirParaDescarteAuto(
+  visitas: Array<{ id: string; status: string | null; scheduled_for: string | null }>,
+  respuestasPorVisita: Map<string, number>,
+  fotosPorVisita: Map<string, number>,
+  hoy: string
+): string[] {
+  const vencidas = new Set(elegirVencidasSinDatos(visitas, respuestasPorVisita, fotosPorVisita, hoy));
+  return visitas
+    .filter(
+      (v) =>
+        vencidas.has(v.id) ||
+        (v.scheduled_for === hoy &&
+          v.status === "planned" &&
+          (respuestasPorVisita.get(v.id) ?? 0) === 0 &&
+          (fotosPorVisita.get(v.id) ?? 0) === 0)
+    )
+    .map((v) => v.id);
+}
+
 /** Motivo opcional: sin espacios de más, máximo MOTIVO_MAX caracteres, vacío = sin motivo. */
 export function limpiarMotivo(valor: string | null | undefined): string | null {
   const limpio = (valor ?? "").replace(/\s+/g, " ").trim().slice(0, MOTIVO_MAX).trim();
