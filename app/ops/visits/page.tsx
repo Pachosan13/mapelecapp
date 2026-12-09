@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import OpsVisitsToast from "./OpsVisitsToast";
 import CancelVisitButton from "./CancelVisitButton";
+import SelectorFecha from "@/components/SelectorFecha";
 import { formatDateOnlyLabel, shiftDateOnly } from "@/lib/dates/dateOnly";
 import { getCrewsWithDisplay } from "@/lib/crews/withMembers";
 import { formatAssignmentLabel } from "@/lib/formatters/assignmentLabel";
@@ -159,9 +160,11 @@ export default async function OpsVisitsPage({
         >
           ← Prev
         </Link>
-        <div className="rounded-full border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-800">
-          {formatDateOnlyLabel(selectedDate)}
-        </div>
+        <SelectorFecha
+          fecha={selectedDate}
+          ruta="/ops/visits"
+          otros={{ tech: selectedTech, building: selectedBuilding }}
+        />
         <Link
           href={buildAgendaUrl(nextDate, selectedTech, selectedBuilding)}
           className="rounded-full border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700"

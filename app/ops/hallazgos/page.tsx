@@ -598,7 +598,10 @@ export default async function HallazgosPage({
         <h2 className="text-lg font-semibold">Observaciones por revisar</h2>
         <p className="mt-1 text-sm text-gray-600">
           Texto que el técnico escribió a mano y que propone hacer algo. Ojo: un mismo
-          bloque puede traer varias recomendaciones — el estado aplica al bloque entero.
+          bloque puede traer varias recomendaciones — el estado aplica al bloque entero.{" "}
+          <Link href="/ops/recomendaciones" className="font-medium text-blue-600 hover:underline">
+            Ver todas en Recomendaciones →
+          </Link>
         </p>
         <div className="mt-3 space-y-3">
           {observaciones.length === 0 ? (
