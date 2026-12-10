@@ -16,6 +16,8 @@ export type FilaFacturable = {
   responsable: string | null;
   /** nombre con el que el PDF sale descargado, para cotejarlo con lo que ya se mandó */
   archivo: string;
+  /** categoría de la plantilla: "pump" (bombas) o "fire" (red húmeda / incendio) */
+  categoria?: string | null;
 };
 
 export type GrupoDia = { dia: string; filas: FilaFacturable[] };

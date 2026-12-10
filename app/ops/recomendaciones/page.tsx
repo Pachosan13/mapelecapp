@@ -10,7 +10,13 @@ import { esFechaValida, sumarDias } from "@/lib/fact/rango";
 import { listarCompletados } from "@/lib/fact/queries";
 import { estadoPorVisita, type EnvioRegistrado } from "@/lib/envios/pendientes";
 import { leerConfigEnvioAuto } from "@/lib/envios/automatico";
-import { esSinNovedad, semaforo, type Semaforo } from "@/lib/recomendaciones/clasificar";
+import {
+  coincideTipo,
+  esSinNovedad,
+  leerTipo,
+  semaforo,
+  type Semaforo,
+} from "@/lib/recomendaciones/clasificar";
 
 /**
  * Seguimiento de recomendaciones (pedido de William e Ing. Cárdenas, 9-dic-2026).
@@ -142,7 +148,15 @@ type Bloque = { itemId: string; campo: string; texto: string };
 export default async function RecomendacionesPage({
   searchParams,
 }: {
-  searchParams?: { desde?: string; hasta?: string; q?: string; ver?: string; novedad?: string; ok?: string };
+  searchParams?: {
+    desde?: string;
+    hasta?: string;
+    q?: string;
+    ver?: string;
+    novedad?: string;
+    tipo?: string;
+    ok?: string;
+  };
 }) {
   const { user } = await requireRole(["ops_manager", "director"]);
   const puedeEditar = user.role === "ops_manager";
@@ -153,10 +167,12 @@ export default async function RecomendacionesPage({
   const q = (searchParams?.q ?? "").trim();
   const vista: Vista = searchParams?.ver === "todas" ? "todas" : "pendientes";
   const conSinNovedad = searchParams?.novedad === "1";
+  const tipo = leerTipo(searchParams?.tipo);
 
   const params = new URLSearchParams({ desde, hasta, ver: vista });
   if (q) params.set("q", q);
   if (conSinNovedad) params.set("novedad", "1");
+  if (tipo !== "todo") params.set("tipo", tipo);
   const urlActual = `/ops/recomendaciones?${params.toString()}`;
   const urlCon = (cambios: Record<string, string | null>) => {
     const p = new URLSearchParams(params);
@@ -167,7 +183,9 @@ export default async function RecomendacionesPage({
     return `/ops/recomendaciones?${p.toString()}`;
   };
 
-  const { filas: visitas, error } = await listarCompletados(desde, hasta);
+  const { filas: completados, error } = await listarCompletados(desde, hasta);
+  // El tipo se filtra antes de todo, para que los contadores de arriba sean de ese tipo.
+  const visitas = completados.filter((v) => coincideTipo(v.categoria, tipo));
   const supabase = (await createClient()).schema("public");
   const admin = createAdminClient();
   const visitIds = visitas.map((v) => v.id);
@@ -327,6 +345,7 @@ export default async function RecomendacionesPage({
       <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
         <input type="hidden" name="ver" value={vista} />
         {conSinNovedad ? <input type="hidden" name="novedad" value="1" /> : null}
+        {tipo !== "todo" ? <input type="hidden" name="tipo" value={tipo} /> : null}
         <div>
           <label className="mb-1 block text-xs font-medium text-gray-600">Buscar edificio</label>
           <input
@@ -362,6 +381,17 @@ export default async function RecomendacionesPage({
           Limpiar
         </Link>
       </form>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs text-gray-500">Tipo:</span>
+        <Tab destino={urlCon({ tipo: null })} texto="Todo" activo={tipo === "todo"} />
+        <Tab destino={urlCon({ tipo: "bombas" })} texto="Bombas" activo={tipo === "bombas"} />
+        <Tab
+          destino={urlCon({ tipo: "incendio" })}
+          texto="Red húmeda e incendio"
+          activo={tipo === "incendio"}
+        />
+      </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <span className="text-xs text-gray-500">Mostrar:</span>

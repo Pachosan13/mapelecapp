@@ -60,3 +60,20 @@ export function semaforo(revisada: boolean, envio: EstadoEnvio): Semaforo {
   if (envio !== "enviado") return "rojo";
   return revisada ? "verde" : "amarillo";
 }
+
+/**
+ * Filtro por tipo (William, 10-dic: que Pineda vea las de red húmeda). Sigue la categoría
+ * de la plantilla, la misma que reparte el remitente del envío automático: `pump` = bombas
+ * (William) · `fire` = red húmeda, rociadores, recorrido y escaleras (Pineda).
+ */
+export type TipoReco = "todo" | "bombas" | "incendio";
+
+export function leerTipo(valor: string | null | undefined): TipoReco {
+  return valor === "bombas" || valor === "incendio" ? valor : "todo";
+}
+
+export function coincideTipo(categoria: string | null | undefined, tipo: TipoReco): boolean {
+  if (tipo === "bombas") return categoria === "pump";
+  if (tipo === "incendio") return categoria === "fire";
+  return true;
+}
