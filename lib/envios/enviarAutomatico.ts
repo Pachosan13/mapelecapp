@@ -9,6 +9,7 @@ import {
   leerCorreos,
 } from "@/lib/envios/correo";
 import { enviarCorreo, leerConfigCorreo } from "@/lib/envios/smtp";
+import { reservarEnvio, soltarEnvio } from "@/lib/envios/reserva";
 import {
   elegirParaEnvioAuto,
   remitenteDe,
@@ -97,13 +98,25 @@ export async function correrEnvioAutomatico(
   };
 }
 
-async function enviarUna(
-  v: VisitaParaEnvio,
-  auto: ConfigEnvioAuto
-): Promise<"ya_enviada" | { ok: true } | { ok: false; error: string }> {
+type ResultadoEnvio = "ya_enviada" | { ok: true } | { ok: false; error: string };
+
+// Si otra corrida tiene la visita reservada, se salta: la está mandando ella (9-dic-2026: dos
+// corridas que se pisaron le mandaron el informe doble a 7 edificios). Ver lib/envios/reserva.ts.
+async function enviarUna(v: VisitaParaEnvio, auto: ConfigEnvioAuto): Promise<ResultadoEnvio> {
+  const admin = createAdminClient();
+  if (!(await reservarEnvio(admin, v.id))) return "ya_enviada";
+  try {
+    return await enviarReservada(v, auto);
+  } finally {
+    await soltarEnvio(admin, v.id);
+  }
+}
+
+async function enviarReservada(v: VisitaParaEnvio, auto: ConfigEnvioAuto): Promise<ResultadoEnvio> {
   const admin = createAdminClient();
 
-  // Un gerente pudo mandarla a mano mientras corría la lista: se revisa justo antes.
+  // Un gerente pudo mandarla a mano mientras corría la lista, u otra corrida pudo terminarla
+  // justo antes de que esta la reservara: se revisa ya con la reserva tomada.
   const { data: yaSalio } = await admin
     .from("report_sends")
     .select("id")
