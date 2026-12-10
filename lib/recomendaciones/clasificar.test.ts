@@ -1,6 +1,28 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { esSinNovedad, semaforo } from "./clasificar.ts";
+import { coincideTipo, esSinNovedad, leerTipo, semaforo } from "./clasificar.ts";
+
+describe("filtro por tipo (bombas / red húmeda)", () => {
+  it("bombas solo deja pump", () => {
+    assert.equal(coincideTipo("pump", "bombas"), true);
+    assert.equal(coincideTipo("fire", "bombas"), false);
+    assert.equal(coincideTipo(null, "bombas"), false);
+  });
+  it("incendio solo deja fire", () => {
+    assert.equal(coincideTipo("fire", "incendio"), true);
+    assert.equal(coincideTipo("pump", "incendio"), false);
+  });
+  it("todo deja pasar todo, también sin categoría", () => {
+    assert.equal(coincideTipo("pump", "todo"), true);
+    assert.equal(coincideTipo(null, "todo"), true);
+  });
+  it("un valor raro en la URL es todo", () => {
+    assert.equal(leerTipo("bombas"), "bombas");
+    assert.equal(leerTipo("incendio"), "incendio");
+    assert.equal(leerTipo("x"), "todo");
+    assert.equal(leerTipo(undefined), "todo");
+  });
+});
 
 // Textos REALES de las observaciones de visitas completadas (oct-dic 2026).
 const SIN_NOVEDAD = [

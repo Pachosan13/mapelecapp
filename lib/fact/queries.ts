@@ -11,7 +11,7 @@ type VisitaRow = {
   building_id: string | null;
   assigned_tech_user_id: string | null;
   building: { id: string; name: string } | null;
-  template: { id: string; name: string } | null;
+  template: { id: string; name: string; category: string | null } | null;
   crew: { name: string } | null;
 };
 
@@ -40,7 +40,7 @@ export async function listarCompletados(
     admin
       .from("visits")
       .select(
-        "id,completed_at,building_id,assigned_tech_user_id,building:buildings(id,name),template:visit_templates(id,name),crew:crews(name)"
+        "id,completed_at,building_id,assigned_tech_user_id,building:buildings(id,name),template:visit_templates(id,name,category),crew:crews(name)"
       )
       .eq("status", "completed")
       .gte("completed_at", inicio.start)
@@ -81,6 +81,7 @@ export async function listarCompletados(
       edificioId: v.building_id,
       edificio,
       formulario,
+      categoria: v.template?.category ?? null,
       responsable:
         (v.assigned_tech_user_id && nombrePorUsuario.get(v.assigned_tech_user_id)) ||
         v.crew?.name ||
