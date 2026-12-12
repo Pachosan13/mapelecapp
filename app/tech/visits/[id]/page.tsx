@@ -8,6 +8,7 @@ import {
   groupOf,
   buildBuildingScope,
   itemAplicaPorInventario,
+  etiquetaSegunInventario,
   isBombasTemplate,
   isPresurizacionTemplate,
   EMPTY_SCOPE,
@@ -1064,8 +1065,9 @@ export default async function TechVisitPage({
               const response = responseMap.get(item.id);
               const itemType = String(item.item_type ?? "");
               const fieldName = `item-${item.id}`;
-              const _sep = String(item.label ?? "").indexOf(" - ");
-              const cleanLabel = _sep > 0 ? String(item.label).slice(_sep + 3) : item.label;
+              const _visible = etiquetaSegunInventario(String(item.label ?? ""), buildingScope);
+              const _sep = _visible.indexOf(" - ");
+              const cleanLabel = _sep > 0 ? _visible.slice(_sep + 3) : item.label;
               const opts = checklistOptions(item.label);
 
               return (

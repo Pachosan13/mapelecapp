@@ -7,6 +7,7 @@ import { requireRole } from "@/lib/auth/requireRole";
 import { isRecorridoPorPisosItem } from "@/lib/reports/serviceReport";
 import {
   buildBuildingScope,
+  etiquetaSegunInventario,
   isBombasTemplate,
   itemAplicaPorInventario,
 } from "@/lib/bombas/checklistFilter";
@@ -672,7 +673,7 @@ export default async function OpsVisitReportPage({
                 return (
                   <tr key={item.id} className="border-t align-top">
                     <td className="break-words px-4 py-3 font-medium">
-                      {item.label}
+                      {etiquetaSegunInventario(String(item.label ?? ""), buildingScope)}
                     </td>
                     <td className="break-words px-4 py-3 text-gray-700">
                       {isRecorridoItem

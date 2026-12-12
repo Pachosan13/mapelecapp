@@ -75,6 +75,7 @@ export default function EquipmentForm({
 }) {
   // Equipos creados antes de la migración system/kind traen kind vacío: caen a "bomba".
   const [kind, setKind] = useState(defaults?.kind || "bomba");
+  const [system, setSystem] = useState(defaults?.system ?? "");
 
   const spec = (k: string): string | undefined => {
     const v = defaults?.specs?.[k];
@@ -115,7 +116,8 @@ export default function EquipmentForm({
         <select
           name="system"
           required
-          defaultValue={defaults?.system ?? ""}
+          value={system}
+          onChange={(e) => setSystem(e.target.value)}
           className={inputCls}
         >
           <option value="">Selecciona el sistema</option>
@@ -174,6 +176,25 @@ export default function EquipmentForm({
             <NumField label="Voltaje (V)" name="voltage" defaultValue={spec("voltage")} />
             <NumField label="Presión (PSI)" name="pressure_psi" defaultValue={spec("pressure_psi")} />
             <NumField label="Caudal (GPM)" name="flow_gpm" defaultValue={spec("flow_gpm")} />
+            {/* Pluviales de 110 V (William, Paseo Drive, 12-dic-2026): ver esBombaPluvial110. */}
+            {system === "achique_pluvial" && (
+              <label className="col-span-2 flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="monofasica_110"
+                  value="1"
+                  defaultChecked={spec("alimentacion") === "110v"}
+                  className="mt-1"
+                />
+                <span>
+                  Monofásica 110 V, conectada a tomacorriente
+                  <span className="block text-xs text-gray-500">
+                    Si todas las pluviales del edificio la tienen marcada, el formato pide solo
+                    voltaje, amperaje, check valve y estado del foso (sin sensores ni panel).
+                  </span>
+                </span>
+              </label>
+            )}
           </div>
         )}
         {kind === "panel_control" && (

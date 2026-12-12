@@ -25,6 +25,12 @@ export function buildSpecs(formData: FormData, kind: string): Record<string, num
     put("voltage", numOf("voltage"));
     put("pressure_psi", numOf("pressure_psi"));
     put("flow_gpm", numOf("flow_gpm"));
+    // Casilla «Monofásica 110 V» de las pluviales (ver esBombaPluvial110). Va aquí y no en
+    // SPECS_CLAVES_PERSISTENTES: el formulario la manda en cada edición, y así desmarcarla
+    // la borra. Solo vale para pluviales: si cambian el sistema, se cae sola.
+    if (formData.get("monofasica_110") === "1" && formData.get("system") === "achique_pluvial") {
+      specs.alimentacion = "110v";
+    }
   } else if (kind === "panel_control") {
     const st = String(formData.get("starter_type") ?? "").trim();
     if (st) specs.starter_type = st;

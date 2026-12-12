@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getPanamaDayRange } from "@/lib/dates/panama";
 import {
   buildBuildingScope,
+  etiquetaSegunInventario,
   isBombasTemplate,
   itemAplicaPorInventario,
 } from "@/lib/bombas/checklistFilter";
@@ -437,7 +438,13 @@ export async function getServiceReportData(params: {
     if (!templateItemsByTemplateId.has(item.template_id)) {
       templateItemsByTemplateId.set(item.template_id, []);
     }
-    templateItemsByTemplateId.get(item.template_id)?.push(item);
+    // Pluvial de 110 V: "Voltaje L1-L2 (V)" se imprime "Voltaje (V)". Solo cambia el último
+    // segmento, así que la agrupación de abajo no se entera.
+    templateItemsByTemplateId.get(item.template_id)?.push(
+      applyBombasFilter && bombasTemplateIds.has(item.template_id)
+        ? { ...item, label: etiquetaSegunInventario(item.label ?? "", buildingScope) }
+        : item
+    );
   });
 
   const responsesByVisitId = new Map<string, VisitResponse[]>();
