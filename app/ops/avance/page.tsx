@@ -159,7 +159,11 @@ export default async function AvanceDelMesPage({
           <Cifra
             etiqueta={esteMes ? "Atrasados" : "No se hicieron"}
             valor={av.atrasados}
-            nota={esteMes ? `de ${av.deberianIr} que ya tocaban` : `de ${av.tocan} que tocaban`}
+            nota={
+              esteMes
+                ? `de ${av.deberianIr} que ya tocaban${av.enCurso ? ` · ${av.enCurso} en curso` : ""}`
+                : `de ${av.tocan} que tocaban`
+            }
             href={av.atrasados ? `${conMes({ ver: "faltan" })}#calendario` : undefined}
             alerta={av.atrasados > 0}
           />
@@ -170,7 +174,7 @@ export default async function AvanceDelMesPage({
             <div className="mb-2 flex flex-wrap justify-between gap-x-4 text-sm">
               <span className="text-gray-700">Avance del mes</span>
               <span className="text-gray-500">
-                {esteMes ? (av.atrasados === 0 ? "Al día" : `A hoy ya tocaban ${av.deberianIr}`) : `${av.porcentaje} % cumplido`}
+                {esteMes ? (av.atrasados === 0 ? "Al día" : "") : "Mes cerrado"}
               </span>
             </div>
             <div className="relative h-3 overflow-hidden rounded-full bg-gray-100" role="presentation">
@@ -184,7 +188,7 @@ export default async function AvanceDelMesPage({
               ) : null}
             </div>
             <p className="mt-2 text-xs text-gray-500">
-              Cuenta como hecho el edificio con una visita completada en la app este mes.
+              Cuenta como hecho el edificio con una visita completada en la app {esteMes ? "este" : "ese"} mes.
               {esteMes ? " La raya marca hasta dónde debería ir el verde a hoy, según el día de cada edificio." : ""}
             </p>
           </div>
@@ -212,7 +216,7 @@ export default async function AvanceDelMesPage({
                     {t.hechos} de {t.tocan}
                     {t.atrasados ? (
                       <span className="ml-1 whitespace-nowrap text-amber-700">
-                        · {t.atrasados} atrasado{t.atrasados === 1 ? "" : "s"}
+                        · {t.atrasados} {esteMes ? `atrasado${t.atrasados === 1 ? "" : "s"}` : "no se hicieron"}
                       </span>
                     ) : null}
                   </span>
