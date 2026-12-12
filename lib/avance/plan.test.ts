@@ -81,6 +81,7 @@ describe("programarMes (hoy 12-dic)", () => {
       porcentaje: 40,
       deberianIr: 3, // a, b, c (días 3, 5 y 11)
       atrasados: 1,
+      adelantados: 1, // d (día 20) se hizo el 7
       enCurso: 1,
     });
   });

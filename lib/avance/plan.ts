@@ -80,7 +80,10 @@ export type Avance = {
   porcentaje: number;
   /** Los que, por su día, ya deberían estar hechos a hoy (todos, en un mes pasado). */
   deberianIr: number;
+  /** De los que ya tocaban a hoy, cuántos faltan (en un mes pasado: los que no se hicieron). */
   atrasados: number;
+  /** Hechos antes de su día (solo en el mes en curso). */
+  adelantados: number;
   enCurso: number;
 };
 
@@ -98,6 +101,8 @@ export function resumirAvance(programados: Programado[], mes: string, hoy: strin
     porcentaje: tocan ? Math.round((hechos / tocan) * 100) : 0,
     deberianIr,
     atrasados: programados.filter((p) => p.estado === "atrasado" || p.estado === "no_se_hizo").length,
+    adelantados:
+      mes === mesDeHoy ? programados.filter((p) => p.estado === "hecho" && p.diaDelMes >= diaDeHoy).length : 0,
     enCurso: programados.filter((p) => p.estado === "en_curso").length,
   };
 }

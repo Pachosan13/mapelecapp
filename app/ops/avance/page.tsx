@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 const ETIQUETA: Record<Estado, { texto: string; clase: string }> = {
   hecho: { texto: "Hecho", clase: "text-emerald-700" },
-  en_curso: { texto: "En curso", clase: "text-sky-700" },
+  en_curso: { texto: "En curso", clase: "text-blue-700" },
   atrasado: { texto: "Atrasado", clase: "text-amber-700 font-medium" },
   pendiente: { texto: "Pendiente", clase: "text-gray-500" },
   no_se_hizo: { texto: "No se hizo", clase: "text-amber-700 font-medium" },
@@ -112,14 +112,11 @@ export default async function AvanceDelMesPage({
   );
   const error = (planRes.error ?? visitasRes.error) as { message?: string } | null;
 
-  const ritmo =
-    mes > mesActual
-      ? "aún no empieza"
-      : av.hechos >= av.deberianIr
-        ? esteMes
-          ? "al día"
-          : "cumplido"
-        : `${av.atrasados} atrasado${av.atrasados === 1 ? "" : "s"}`;
+  const conMes = (q: Record<string, string>) => {
+    const p = new URLSearchParams(q);
+    if (mes !== mesActual) p.set("mes", mes);
+    return `/ops/avance${p.toString() ? `?${p}` : ""}`;
+  };
 
   return (
     <div className="min-h-screen bg-gray-50/40 px-4 py-6 sm:p-8">
@@ -137,33 +134,44 @@ export default async function AvanceDelMesPage({
           </div>
         ) : null}
 
-        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className={`mb-4 grid grid-cols-2 gap-3 ${esteMes ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
           <Cifra
-            etiqueta="Tocan este mes"
+            etiqueta={esteMes ? "Tocan este mes" : "Tocaban"}
             valor={av.tocan}
-            nota={noTocan > 0 ? `${noTocan} bimensual${noTocan === 1 ? "" : "es"} no tocan` : "edificios"}
+            nota={noTocan > 0 ? `${noTocan} bimensual${noTocan === 1 ? "" : "es"} no ${esteMes ? "tocan" : "tocaban"}` : "edificios"}
           />
-          <Cifra etiqueta="Hechos" valor={av.hechos} nota={`${av.porcentaje} % del mes`} />
           <Cifra
-            etiqueta="Faltan"
-            valor={av.faltan}
-            nota={av.enCurso ? `${av.enCurso} en curso` : esteMes ? "por hacer" : "no se hicieron"}
+            etiqueta="Hechos"
+            valor={av.hechos}
+            nota={
+              av.adelantados
+                ? `${av.porcentaje} % · ${av.adelantados} adelantado${av.adelantados === 1 ? "" : "s"}`
+                : `${av.porcentaje} % de los que ${esteMes ? "tocan" : "tocaban"}`
+            }
           />
+          {esteMes ? (
+            <Cifra
+              etiqueta="Faltan"
+              valor={av.faltan}
+              nota={av.enCurso ? `${av.enCurso} en curso` : "por hacer"}
+            />
+          ) : null}
           <Cifra
             etiqueta={esteMes ? "Atrasados" : "No se hicieron"}
             valor={av.atrasados}
-            nota={esteMes ? `a hoy debían ir ${av.deberianIr}` : `de ${av.tocan} que tocaban`}
+            nota={esteMes ? `de ${av.deberianIr} que ya tocaban` : `de ${av.tocan} que tocaban`}
+            href={av.atrasados ? `${conMes({ ver: "faltan" })}#calendario` : undefined}
             alerta={av.atrasados > 0}
           />
         </div>
 
         {av.tocan > 0 ? (
           <div className="mb-8 rounded-2xl border border-gray-100 bg-white p-4">
-            <div className="mb-2 flex justify-between text-sm">
-              <span className="text-gray-700">
-                {av.hechos} de {av.tocan} · {av.porcentaje} %
+            <div className="mb-2 flex flex-wrap justify-between gap-x-4 text-sm">
+              <span className="text-gray-700">Avance del mes</span>
+              <span className="text-gray-500">
+                {esteMes ? (av.atrasados === 0 ? "Al día" : `A hoy ya tocaban ${av.deberianIr}`) : `${av.porcentaje} % cumplido`}
               </span>
-              <span className="text-gray-500">{ritmo}</span>
             </div>
             <div className="relative h-3 overflow-hidden rounded-full bg-gray-100" role="presentation">
               <div className="h-full rounded-full bg-emerald-600" style={{ width: `${av.porcentaje}%` }} />
@@ -177,7 +185,7 @@ export default async function AvanceDelMesPage({
             </div>
             <p className="mt-2 text-xs text-gray-500">
               Cuenta como hecho el edificio con una visita completada en la app este mes.
-              {esteMes ? " La raya marca cuántos ya tocaban a hoy según el día de cada edificio." : ""}
+              {esteMes ? " La raya marca hasta dónde debería ir el verde a hoy, según el día de cada edificio." : ""}
             </p>
           </div>
         ) : (
@@ -217,7 +225,7 @@ export default async function AvanceDelMesPage({
           </ul>
         </section>
 
-        <section className="mb-8">
+        <section id="calendario" className="mb-8 scroll-mt-6">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-gray-900">Calendario</h2>
@@ -225,19 +233,24 @@ export default async function AvanceDelMesPage({
                 El día en que suele hacerse cada edificio, en orden. Lo adelantado cuenta como hecho.
               </p>
             </div>
-            <div className="flex gap-2 text-sm">
+            <div className="flex flex-wrap gap-2 text-sm">
+              {esteMes ? (
+                <a
+                  href="#hoy"
+                  className="rounded-full border border-gray-200 bg-white px-3 py-2 text-gray-700 hover:bg-gray-50 sm:py-1.5"
+                >
+                  Ir a hoy ↓
+                </a>
+              ) : null}
               {[
                 { ver: undefined, nombre: "Todos" },
                 { ver: "faltan", nombre: "Solo los que faltan" },
               ].map((o) => {
-                const q = new URLSearchParams();
-                if (mes !== mesActual) q.set("mes", mes);
-                if (o.ver) q.set("ver", o.ver);
                 const activo = (o.ver === "faltan") === soloFaltan;
                 return (
                   <Link
                     key={o.nombre}
-                    href={`/ops/avance${q.toString() ? `?${q}` : ""}`}
+                    href={`${conMes(o.ver ? { ver: o.ver } : {})}#calendario`}
                     aria-current={activo ? "true" : undefined}
                     className={
                       activo
@@ -260,20 +273,25 @@ export default async function AvanceDelMesPage({
               {dias.map((d, i) => {
                 const fecha = `${mes}-${String(d.dia).padStart(2, "0")}`;
                 const esHoy = fecha === hoy;
+                const ancla = esteMes && fecha >= hoy && (i === 0 || `${mes}-${String(dias[i - 1].dia).padStart(2, "0")}` < hoy);
                 return (
                   <div
                     key={d.dia}
-                    className={`grid gap-x-6 px-5 py-3 sm:grid-cols-[5rem_minmax(0,1fr)] ${
+                    id={ancla ? "hoy" : undefined}
+                    className={`grid scroll-mt-6 gap-x-6 px-5 py-3 sm:grid-cols-[5rem_minmax(0,1fr)] ${
                       i === 0 ? "" : "border-t border-gray-100"
-                    } ${esHoy ? "bg-sky-50/60" : ""}`}
+                    } ${esHoy ? "bg-blue-50/50" : ""}`}
                   >
                     <div className="mb-1 text-sm font-medium capitalize text-gray-900 sm:mb-0 sm:pt-0.5">
                       {diaSemana(fecha)}
-                      {esHoy ? <span className="ml-1 text-xs font-normal normal-case text-sky-700">hoy</span> : null}
+                      {esHoy ? <span className="ml-1 text-xs font-normal normal-case text-blue-700">hoy</span> : null}
                     </div>
                     <ul className="text-sm">
                       {d.edificios.map((e) => (
-                        <li key={e.building_id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-1">
+                        <li
+                          key={e.building_id}
+                          className="flex flex-col py-1 sm:grid sm:grid-cols-[minmax(0,1fr)_9rem_8rem] sm:items-baseline sm:gap-x-4"
+                        >
                           <span className="min-w-0 text-gray-900">
                             {e.building_name}
                             {e.frecuencia !== "mensual" ? (
@@ -281,11 +299,18 @@ export default async function AvanceDelMesPage({
                             ) : null}
                           </span>
                           <span className="text-gray-500">
-                            {e.tecnico ?? "—"} ·{" "}
-                            <span className={ETIQUETA[e.estado].clase}>
-                              {ETIQUETA[e.estado].texto}
-                              {e.hechoEl ? ` ${diaCorto(e.hechoEl)}` : ""}
+                            {e.tecnico ?? "—"}
+                            <span className="sm:hidden">
+                              {" · "}
+                              <span className={ETIQUETA[e.estado].clase}>
+                                {ETIQUETA[e.estado].texto}
+                                {e.hechoEl ? ` ${diaCorto(e.hechoEl)}` : ""}
+                              </span>
                             </span>
+                          </span>
+                          <span className={`hidden sm:block ${ETIQUETA[e.estado].clase}`}>
+                            {ETIQUETA[e.estado].texto}
+                            {e.hechoEl ? ` ${diaCorto(e.hechoEl)}` : ""}
                           </span>
                         </li>
                       ))}
