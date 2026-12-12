@@ -110,6 +110,25 @@ export const esBombaIncendioElectrica = (row: EquipmentRow): boolean => {
   );
 };
 
+// ¿Es una bomba pluvial MONOFÁSICA de 110 V, enchufada a un tomacorriente? Se marca en
+// `specs.alimentacion = "110v"` desde la ficha del equipo (casilla del gerente).
+//
+// Pedido de William, 12-dic-2026, con audio del técnico desde PASEO DRIVE: *"son tres bombas
+// sumergibles, pero son 110 las tres… van conectadas directamente a un tomacorriente… nada
+// más tienen check valve y la plomería, no tienen sensor de nivel ni de desborde"*. Como las
+// del foso del elevador (25-sep), dan UN voltaje y UN amperaje; y no tienen contactor,
+// térmica, sensores ni panel. Solo cuenta con marca positiva, nunca por ausencia.
+export const esBombaPluvial110 = (row: EquipmentRow): boolean => {
+  if (row.system !== "achique_pluvial") return false;
+  if (classifyEquipment(row) !== "bomba") return false;
+  const specs = row.specs;
+  return (
+    typeof specs === "object" &&
+    specs !== null &&
+    norm(String((specs as { alimentacion?: unknown }).alimentacion ?? "")) === "110v"
+  );
+};
+
 export type EquipmentClass =
   | "panel"
   | "jockey"
@@ -354,6 +373,11 @@ export type BuildingScope = {
   // eléctricas. Esconde el bloque "IPM · Sistema de bombas diésel". También sobrevive a la
   // cuarentena.
   soloIncendioElectrico: boolean;
+  // TODAS las bombas pluviales del edificio están marcadas monofásicas de 110 V
+  // (`esBombaPluvial110`). El formato pluvial se reduce a un voltaje, un amperaje, check
+  // valve y estado del foso. Si solo algunas están marcadas, sale el formato completo: no hay
+  // cómo saber qué casilla del formulario es cuál bomba, y mostrar de más se ignora.
+  pluvialMonofasica: boolean;
   // Ventiladores de presurización de escaleras registrados en el edificio.
   // 0 significa "no sabemos", NO "no tiene" — ver la regla en itemAppliesToBuilding.
   fanCount: number;
@@ -385,6 +409,7 @@ export const EMPTY_SCOPE: BuildingScope = {
   generatorCount: 0,
   soloIncendioDiesel: false,
   soloIncendioElectrico: false,
+  pluvialMonofasica: false,
   fanCount: 0,
 };
 
@@ -523,6 +548,12 @@ export const buildBuildingScope = (rows: EquipmentRow[]): BuildingScope => {
       ? conteos
       : [];
 
+  const bombasPluviales = rows.filter(
+    (r) => r.system === "achique_pluvial" && classifyEquipment(r) === "bomba"
+  );
+  const pluvialMonofasica =
+    bombasPluviales.length > 0 && bombasPluviales.every(esBombaPluvial110);
+
   return {
     systems,
     pumpCounts,
@@ -547,8 +578,20 @@ export const buildBuildingScope = (rows: EquipmentRow[]): BuildingScope => {
     generatorCount,
     soloIncendioDiesel,
     soloIncendioElectrico,
+    pluvialMonofasica,
     fanCount,
   };
+};
+
+// Lo que SÍ se le pide a una pluvial monofásica de 110 V (ver `esBombaPluvial110`): por
+// bomba, un voltaje y un amperaje (los ítems L1-L2, como en el foso del elevador) y el check
+// valve; por foso, el estado del foso. Fuera: L2-L3, L1-L3, contactor, térmica, sensores de
+// nivel y desborde, y el panel de control (van directo al tomacorriente).
+// `parts` es el label partido por " - ": [Bombas sumergibles, Sistema pluvial, Pluvial N, …].
+const campoDePluvial110 = (parts: string[]): boolean => {
+  const resto = norm(parts.slice(3).join(" - "));
+  if (resto === "estado del foso") return true;
+  return /^bomba \d+ - (voltaje l1-l2|amperaje l1-l2|check valve)\b/.test(resto);
 };
 
 // Grupos que dependen de que el edificio TENGA ese equipo, no de que tenga el sistema.
@@ -709,6 +752,7 @@ export const itemAppliesToBuilding = (label: string, scope: BuildingScope) => {
       const foso = Number((parts[2] ?? "").trim().match(/(\d+)$/)?.[1] ?? NaN);
       if (Number.isNaN(foso)) return true;
       if (foso > fosoCount) return false; // foso gate
+      if (scope.pluvialMonofasica && !campoDePluvial110(parts)) return false;
       const bombaMatch = (parts[3] ?? "").trim().match(/^Bomba (\d+)$/i);
       if (!bombaMatch) return true; // "Estado del foso" / "Panel de control" → nivel foso
       const bomba = Number(bombaMatch[1]);
@@ -808,3 +852,16 @@ export const itemRetirado = (label: string) =>
   /^bombas sumergibles - foso elevador - bomba \d+ - (voltaje|amperaje) l(2-l3|1-l3)\b/.test(
     norm(label)
   );
+
+// Nombre del campo como se MUESTRA, según el inventario. En una pluvial de 110 V
+// (`scope.pluvialMonofasica`) no hay L1-L2: hay un solo voltaje y un solo amperaje, así que
+// "Voltaje L1-L2 (V)" se lee "Voltaje (V)", igual que en el foso del elevador. Solo cambia el
+// último segmento: el grupo y la unidad quedan intactos para agrupar. Lo usan el formulario
+// del técnico, el informe, el PDF y la vista previa del formato.
+export const etiquetaSegunInventario = (label: string, scope: BuildingScope): string =>
+  scope.pluvialMonofasica
+    ? label.replace(
+        /^(Bombas sumergibles - Sistema pluvial - Pluvial \d+ - Bomba \d+ - (?:Voltaje|Amperaje)) L1-L2 (\((?:V|A)\))$/i,
+        "$1 $2"
+      )
+    : label;

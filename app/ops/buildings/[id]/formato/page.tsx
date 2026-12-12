@@ -8,6 +8,7 @@ import {
   isBombasTemplate,
   isPresurizacionTemplate,
   itemAplicaPorInventario,
+  etiquetaSegunInventario,
   EMPTY_SCOPE,
   type BuildingScope,
 } from "@/lib/bombas/checklistFilter";
@@ -230,7 +231,7 @@ export default async function BuildingFormatoPage({
               {items
                 .filter((i) => sale(String(i.label ?? "")))
                 .map((i) => (
-                  <li key={i.id}>{i.label}</li>
+                  <li key={i.id}>{etiquetaSegunInventario(String(i.label ?? ""), scope)}</li>
                 ))}
             </ol>
           </details>

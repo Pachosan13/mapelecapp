@@ -84,6 +84,8 @@ type FilaEstado = {
   estado: Estado;
   nota: string | null;
   revisada_at: string | null;
+  presupuesto_enviado_at: string | null;
+  presupuesto_enviado_by: string | null;
 };
 type ClienteSuelto = {
   from: (t: string) => {
@@ -114,7 +116,12 @@ async function guardarSeguimiento(formData: FormData) {
   const itemIds = String(formData.get("item_ids") ?? "")
     .split(",")
     .filter(Boolean);
-  const estado = String(formData.get("estado") ?? "");
+  const presupuesto = formData.get("presupuesto") === "1";
+  const presupuestoAntes = String(formData.get("presupuesto_antes") ?? "");
+  const presupuestoByAntes = String(formData.get("presupuesto_by_antes") ?? "");
+  // Mandar el presupuesto es cotizar: si quedó en «Sin cotizar», pasa a «Cotizado» solo.
+  const estadoForm = String(formData.get("estado") ?? "");
+  const estado = presupuesto && estadoForm === "abierto" ? "cotizado" : estadoForm;
   const nota = String(formData.get("nota") ?? "").trim();
   const revisada = formData.get("revisada") === "1";
   const revisadaAntes = String(formData.get("revisada_antes") ?? "");
@@ -134,6 +141,10 @@ async function guardarSeguimiento(formData: FormData) {
       // Si ya estaba revisada se conserva la fecha original; desmarcar la borra.
       revisada_at: revisada ? revisadaAntes || new Date().toISOString() : null,
       revisada_by: revisada ? user.id : null,
+      // Lo mismo con el presupuesto: es la constancia para el cliente («se le envió el
+      // 10 dic»), así que volver a guardar la tarjeta no le cambia ni la fecha ni el autor.
+      presupuesto_enviado_at: presupuesto ? presupuestoAntes || new Date().toISOString() : null,
+      presupuesto_enviado_by: presupuesto ? (presupuestoAntes && presupuestoByAntes) || user.id : null,
     })),
     { onConflict: "visit_id,item_id" }
   );
@@ -155,6 +166,7 @@ export default async function RecomendacionesPage({
     ver?: string;
     novedad?: string;
     tipo?: string;
+    presupuesto?: string;
     ok?: string;
   };
 }) {
@@ -168,11 +180,16 @@ export default async function RecomendacionesPage({
   const vista: Vista = searchParams?.ver === "todas" ? "todas" : "pendientes";
   const conSinNovedad = searchParams?.novedad === "1";
   const tipo = leerTipo(searchParams?.tipo);
+  const presupuesto: "todos" | "enviado" | "pendiente" =
+    searchParams?.presupuesto === "enviado" || searchParams?.presupuesto === "pendiente"
+      ? searchParams.presupuesto
+      : "todos";
 
   const params = new URLSearchParams({ desde, hasta, ver: vista });
   if (q) params.set("q", q);
   if (conSinNovedad) params.set("novedad", "1");
   if (tipo !== "todo") params.set("tipo", tipo);
+  if (presupuesto !== "todos") params.set("presupuesto", presupuesto);
   const urlActual = `/ops/recomendaciones?${params.toString()}`;
   const urlCon = (cambios: Record<string, string | null>) => {
     const p = new URLSearchParams(params);
@@ -218,7 +235,7 @@ export default async function RecomendacionesPage({
       fetchAllRows<FilaEstado>((a, b) =>
         dbSuelto
           .from("finding_status")
-          .select("visit_id,item_id,estado,nota,revisada_at")
+          .select("visit_id,item_id,estado,nota,revisada_at,presupuesto_enviado_at,presupuesto_enviado_by")
           .in("visit_id", tanda)
           .range(a, b)
       ),
@@ -229,6 +246,18 @@ export default async function RecomendacionesPage({
   }
   const envioPorVisita = estadoPorVisita(envios);
   const estadoPorClave = new Map(estados.map((s) => [`${s.visit_id}:${s.item_id}`, s]));
+
+  // Quién marcó cada presupuesto enviado, para la constancia de la tarjeta.
+  const quienIds = Array.from(
+    new Set(estados.map((s) => s.presupuesto_enviado_by).filter((x): x is string => Boolean(x)))
+  );
+  const nombrePorUsuario = new Map<string, string>();
+  if (quienIds.length > 0) {
+    const { data } = await supabase.from("profiles").select("user_id,full_name").in("user_id", quienIds);
+    (data ?? []).forEach((p) => {
+      if (p.user_id && p.full_name) nombrePorUsuario.set(p.user_id, p.full_name);
+    });
+  }
 
   const edificioIds = Array.from(new Set(visitas.map((v) => v.edificioId)));
   const conCorreo = new Set<string>();
@@ -261,6 +290,8 @@ export default async function RecomendacionesPage({
       const primero = guardados.find(Boolean);
       const revisadaAt =
         guardados.every((g) => g?.revisada_at) ? (primero?.revisada_at ?? null) : null;
+      const presupuestoAt = primero?.presupuesto_enviado_at ?? null;
+      const presupuestoBy = primero?.presupuesto_enviado_by ?? null;
       const envio = envioPorVisita.get(v.id);
       const estadoEnvio = envio?.estado ?? "sin_enviar";
       return {
@@ -270,6 +301,9 @@ export default async function RecomendacionesPage({
         estado: (primero?.estado ?? "abierto") as Estado,
         nota: primero?.nota ?? null,
         revisadaAt,
+        presupuestoAt,
+        presupuestoBy,
+        presupuestoQuien: presupuestoBy ? (nombrePorUsuario.get(presupuestoBy) ?? null) : null,
         estadoEnvio,
         enviadoAt: envio?.estado === "enviado" ? envio.ultimo : null,
         tieneCorreo: conCorreo.has(v.edificioId),
@@ -283,6 +317,7 @@ export default async function RecomendacionesPage({
     amarillo: conRecomendacion.filter((t) => t.color === "amarillo").length,
     verde: conRecomendacion.filter((t) => t.color === "verde").length,
     cotizadas: conRecomendacion.filter((t) => t.estado === "cotizado").length,
+    presupuestos: conRecomendacion.filter((t) => t.presupuestoAt).length,
     aprobadas: conRecomendacion.filter((t) => t.estado === "aprobado").length,
     sinNovedad: tarjetas.length - conRecomendacion.length,
     sinObservaciones: visitas.length - tarjetas.length,
@@ -292,6 +327,7 @@ export default async function RecomendacionesPage({
   const visibles = tarjetas
     .filter((t) => conSinNovedad || !t.sinNovedad)
     .filter((t) => vista === "todas" || t.color !== "verde")
+    .filter((t) => presupuesto === "todos" || (presupuesto === "enviado") === Boolean(t.presupuestoAt))
     .filter((t) => !buscado || sinTildes(t.edificio).includes(buscado));
 
   const recienGuardada = searchParams?.ok ?? "";
@@ -326,12 +362,13 @@ export default async function RecomendacionesPage({
         ) : null}
       </div>
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mb-6 grid gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {[
           { n: cuenta.rojo, t: "no le han llegado al cliente", c: "text-red-700" },
           { n: cuenta.amarillo, t: "con el cliente, por revisar", c: "text-amber-700" },
           { n: cuenta.verde, t: "revisadas y con el cliente", c: "text-emerald-700" },
           { n: cuenta.cotizadas, t: "cotizadas", c: "text-blue-700" },
+          { n: cuenta.presupuestos, t: "con presupuesto enviado", c: "text-indigo-700" },
           { n: cuenta.aprobadas, t: "aprobadas", c: "text-green-700" },
           { n: cuenta.sinNovedad + cuenta.sinObservaciones, t: "mantenimientos sin novedad", c: "text-gray-500" },
         ].map((x) => (
@@ -346,6 +383,7 @@ export default async function RecomendacionesPage({
         <input type="hidden" name="ver" value={vista} />
         {conSinNovedad ? <input type="hidden" name="novedad" value="1" /> : null}
         {tipo !== "todo" ? <input type="hidden" name="tipo" value={tipo} /> : null}
+        {presupuesto !== "todos" ? <input type="hidden" name="presupuesto" value={presupuesto} /> : null}
         <div>
           <label className="mb-1 block text-xs font-medium text-gray-600">Buscar edificio</label>
           <input
@@ -391,6 +429,11 @@ export default async function RecomendacionesPage({
           texto="Red húmeda e incendio"
           activo={tipo === "incendio"}
         />
+        <span className="mx-2 h-4 w-px bg-gray-200" />
+        <span className="text-xs text-gray-500">Presupuesto:</span>
+        <Tab destino={urlCon({ presupuesto: null })} texto="Todos" activo={presupuesto === "todos"} />
+        <Tab destino={urlCon({ presupuesto: "enviado" })} texto="Enviado" activo={presupuesto === "enviado"} />
+        <Tab destino={urlCon({ presupuesto: "pendiente" })} texto="Sin enviar" activo={presupuesto === "pendiente"} />
       </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
@@ -466,6 +509,15 @@ export default async function RecomendacionesPage({
                     <span className={`rounded-full px-2 py-0.5 font-medium ${COLOR_ESTADO[t.estado]}`}>
                       {ETIQUETA_ESTADO[t.estado]}
                     </span>
+                    {t.presupuestoAt ? (
+                      <span
+                        data-presupuesto-enviado
+                        className="rounded-full bg-indigo-100 px-2 py-0.5 font-medium text-indigo-800"
+                      >
+                        ✉ Presupuesto enviado · {fechaHora(t.presupuestoAt)}
+                        {t.presupuestoQuien ? ` · ${t.presupuestoQuien}` : ""}
+                      </span>
+                    ) : null}
                     {recienGuardada === t.id.slice(0, 8) ? (
                       <span className="font-medium text-emerald-700">Guardado ✓</span>
                     ) : null}
@@ -502,10 +554,21 @@ export default async function RecomendacionesPage({
                   <input type="hidden" name="visit_id" value={t.id} />
                   <input type="hidden" name="item_ids" value={t.bloques.map((b) => b.itemId).join(",")} />
                   <input type="hidden" name="revisada_antes" value={t.revisadaAt ?? ""} />
+                  <input type="hidden" name="presupuesto_antes" value={t.presupuestoAt ?? ""} />
+                  <input type="hidden" name="presupuesto_by_antes" value={t.presupuestoBy ?? ""} />
                   <input type="hidden" name="volver" value={urlActual} />
                   <label className="inline-flex items-center gap-2 text-sm">
                     <input type="checkbox" name="revisada" value="1" defaultChecked={Boolean(t.revisadaAt)} />
                     Ya la revisé
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      name="presupuesto"
+                      value="1"
+                      defaultChecked={Boolean(t.presupuestoAt)}
+                    />
+                    Presupuesto enviado
                   </label>
                   <label className="inline-flex items-center gap-2 text-sm">
                     <span className="text-xs text-gray-500">Cotización</span>
@@ -530,8 +593,7 @@ export default async function RecomendacionesPage({
                 </form>
               ) : t.nota ? (
                 <p className="mt-3 border-t border-gray-100 pt-3 text-xs text-gray-600">Nota: {t.nota}</p>
-              ) : null}
-            </div>
+              ) : null}            </div>
           ))
         )}
       </div>
