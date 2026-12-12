@@ -19,6 +19,13 @@ export default async function OpsDashboardPage() {
           <p className="text-sm text-gray-500">Visitas de hoy</p>
         </Link>
         <Link
+          href="/ops/avance"
+          className="rounded-xl border border-transparent bg-white p-4 transition hover:border-gray-200 hover:shadow-sm"
+        >
+          <h2 className="text-base font-semibold text-gray-900">Avance del mes</h2>
+          <p className="text-sm text-gray-500">Hechos, faltan y lo que hizo cada técnico</p>
+        </Link>
+        <Link
           href="/ops/verificacion"
           className="rounded-xl border border-transparent bg-white p-4 transition hover:border-gray-200 hover:shadow-sm"
         >
