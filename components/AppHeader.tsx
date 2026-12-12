@@ -33,7 +33,7 @@ export default async function AppHeader() {
             { href: "/ops/buildings", label: "Edificios", activeMatch: "exact" },
             { href: "/ops/hallazgos", label: "Hallazgos", activeMatch: "exact" },
             { href: "/ops/recomendaciones", label: "Recomendaciones", activeMatch: "exact" },
-            { href: "/ops/equipo", label: "Equipo del mes", activeMatch: "exact" },
+            { href: "/ops/avance", label: "Avance", activeMatch: "exact" },
             { href: "/fact", label: "Facturación", activeMatch: "exact" },
           ]
         : role === "director"

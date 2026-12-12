@@ -10,13 +10,13 @@ import { contarPendientes, estadoPorVisita, type EnvioRegistrado } from "@/lib/e
 import {
   MOTIVO_SIN_ABRIR,
   agruparCaidas,
-  mesVecino,
   rangoDelMes,
   referenciaMinutosPorDia,
   resumirPorTecnico,
   tipoDeSistema,
   type VisitaEquipo,
 } from "@/lib/equipo/resumen";
+import MesNav, { Cifra, elegirMes, nombreMes } from "@/components/ops/MesNav";
 
 export const dynamic = "force-dynamic";
 
@@ -24,16 +24,6 @@ export const dynamic = "force-dynamic";
 // mantenimiento. Cuenta por la fecha de la visita (`scheduled_for`). Protegida por
 // requireRole(["ops_manager"]) en app/ops/layout.tsx; `report_sends` solo se lee con el
 // cliente admin, como en /ops/envios.
-
-const nombreMes = (mes: string) =>
-  new Intl.DateTimeFormat("es-PA", { timeZone: "UTC", month: "long", year: "numeric" }).format(
-    new Date(`${mes}-15T12:00:00Z`)
-  );
-const soloMes = (mes: string) =>
-  new Intl.DateTimeFormat("es-PA", { timeZone: "UTC", month: "long" }).format(
-    new Date(`${mes}-15T12:00:00Z`)
-  );
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const duracion = (min: number | null) => {
   if (min === null) return "—";
@@ -53,8 +43,7 @@ export default async function EquipoDelMesPage({
 }) {
   const hoy = getPanamaTodayDateString();
   const mesActual = hoy.slice(0, 7);
-  const pedido = searchParams?.mes && searchParams.mes <= mesActual ? searchParams.mes : null;
-  const mes = rangoDelMes(pedido) ? (pedido as string) : mesActual;
+  const mes = elegirMes(searchParams?.mes, mesActual);
   const rango = rangoDelMes(mes)!;
 
   const supabase = await createClient();
@@ -140,37 +129,17 @@ export default async function EquipoDelMesPage({
   }
   const sinEnviar = contarPendientes(ids, estadoPorVisita(envios));
 
-  const anterior = mesVecino(mes, -1);
-  const siguiente = mesVecino(mes, 1);
   const hayVisitas = filas.length > 0;
 
   return (
     <div className="min-h-screen bg-gray-50/40 px-4 py-6 sm:p-8">
       <div className="mx-auto max-w-5xl">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold text-gray-900">Equipo del mes</h1>
-            <p className="mt-1 text-sm text-gray-500">
-              Lo que hizo cada técnico en {nombreMes(mes)}, según la fecha de la visita.
-            </p>
-          </div>
-          <nav className="flex items-center gap-1 text-sm" aria-label="Cambiar de mes">
-            <Link
-              href={`/ops/equipo?mes=${anterior}`}
-              className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50"
-            >
-              ‹ {capital(soloMes(anterior))}
-            </Link>
-            {mes < mesActual ? (
-              <Link
-                href={siguiente === mesActual ? "/ops/equipo" : `/ops/equipo?mes=${siguiente}`}
-                className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50"
-              >
-                {capital(soloMes(siguiente))} ›
-              </Link>
-            ) : null}
-          </nav>
-        </div>
+        <MesNav
+          ruta="/ops/equipo"
+          mes={mes}
+          mesActual={mesActual}
+          subtitulo={`Lo que hizo cada técnico en ${nombreMes(mes)}, según la fecha de la visita.`}
+        />
 
         {visitasRes.error ? (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -194,8 +163,8 @@ export default async function EquipoDelMesPage({
           <Cifra
             etiqueta="Se cayeron"
             valor={totalCaidas}
-            nota={sinAbrir ? `${sinAbrir} nadie las abrió` : "canceladas"}
-            alerta={totalCaidas > 0}
+            nota={sinAbrir ? `${sinAbrir} sin abrir` : "canceladas"}
+            href={totalCaidas ? "#caidas" : undefined}
           />
           <Cifra
             etiqueta="Informes sin enviar"
@@ -264,7 +233,7 @@ export default async function EquipoDelMesPage({
           )}
         </section>
 
-        <section>
+        <section id="caidas" className="scroll-mt-6">
           <h2 className="text-sm font-semibold text-gray-900">Visitas que se cayeron</h2>
           <p className="mb-3 mt-0.5 text-sm text-gray-500">
             Canceladas este mes, agrupadas por el motivo que se anotó.
@@ -276,10 +245,13 @@ export default async function EquipoDelMesPage({
           ) : (
             <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white">
               {caidas.map((g, i) => (
-                <details key={g.motivo} className={i === 0 ? "" : "border-t border-gray-100"}>
+                <details key={g.motivo} className={`group ${i === 0 ? "" : "border-t border-gray-100"}`}>
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 hover:bg-gray-50">
                     <span className="text-gray-900">{g.motivo}</span>
-                    <span className="text-lg font-semibold tabular-nums text-gray-900">{g.visitas.length}</span>
+                    <span className="flex items-center gap-3">
+                      <span className="text-lg font-semibold tabular-nums text-gray-900">{g.visitas.length}</span>
+                      <span aria-hidden className="text-gray-400 transition-transform group-open:rotate-90">›</span>
+                    </span>
                   </summary>
                   <ul className="border-t border-gray-100 bg-gray-50/60 px-5 py-2 text-sm">
                     {g.visitas.map((v) => (
@@ -305,42 +277,5 @@ export default async function EquipoDelMesPage({
         </section>
       </div>
     </div>
-  );
-}
-
-function Cifra({
-  etiqueta,
-  valor,
-  nota,
-  href,
-  alerta = false,
-}: {
-  etiqueta: string;
-  valor: number;
-  nota: string;
-  href?: string;
-  alerta?: boolean;
-}) {
-  const cuerpo = (
-    <>
-      <div className="text-xs font-medium uppercase tracking-wide text-gray-500">{etiqueta}</div>
-      <div
-        className={`mt-2 text-3xl font-semibold tabular-nums ${alerta ? "text-amber-700" : "text-gray-900"}`}
-      >
-        {valor}
-      </div>
-      <div className="mt-1 text-sm text-gray-500">
-        {nota}
-        {href ? " →" : ""}
-      </div>
-    </>
-  );
-  const clase = "block rounded-2xl border border-gray-100 bg-white p-4";
-  return href ? (
-    <Link href={href} className={`${clase} transition hover:border-gray-200 hover:shadow-sm`}>
-      {cuerpo}
-    </Link>
-  ) : (
-    <div className={clase}>{cuerpo}</div>
   );
 }
