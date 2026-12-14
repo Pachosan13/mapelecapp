@@ -118,8 +118,23 @@ export const esBombaIncendioElectrica = (row: EquipmentRow): boolean => {
 // más tienen check valve y la plomería, no tienen sensor de nivel ni de desborde"*. Como las
 // del foso del elevador (25-sep), dan UN voltaje y UN amperaje; y no tienen contactor,
 // térmica, sensores ni panel. Solo cuenta con marca positiva, nunca por ausencia.
-export const esBombaPluvial110 = (row: EquipmentRow): boolean => {
-  if (row.system !== "achique_pluvial") return false;
+export const esBombaPluvial110 = (row: EquipmentRow): boolean =>
+  row.system === "achique_pluvial" && esBombaMonofasica110(row);
+
+// Sistemas cuyas bombas el gerente puede marcar monofásicas de 110 V. William, 14-dic-2026,
+// con un técnico en SOFÍA TOWER: *"las bombas reforzadoras son monofásicas 110 también… si
+// son trifásicas que me mantenga el mismo formato… pero si son monofásicas… solamente con dos
+// líneas"*, y por escrito: *"en todos los sistemas: transferencia, reforzadora, sanitario,
+// pluvial"*. Una monofásica da UN voltaje y UN amperaje: fuera L2-L3 y L1-L3.
+export const SISTEMAS_MONOFASICA = new Set<string>([
+  "transferencia_agua_potable",
+  "reforzador_agua_potable",
+  "sanitario",
+  "achique_pluvial",
+]);
+
+export const esBombaMonofasica110 = (row: EquipmentRow): boolean => {
+  if (!row.system || !SISTEMAS_MONOFASICA.has(row.system)) return false;
   if (classifyEquipment(row) !== "bomba") return false;
   const specs = row.specs;
   return (
@@ -378,6 +393,11 @@ export type BuildingScope = {
   // valve y estado del foso. Si solo algunas están marcadas, sale el formato completo: no hay
   // cómo saber qué casilla del formulario es cuál bomba, y mostrar de más se ignora.
   pluvialMonofasica: boolean;
+  // Sistemas (de SISTEMAS_MONOFASICA) con TODAS sus bombas marcadas monofásicas de 110 V.
+  // En esos, cada bomba pide un solo voltaje y un solo amperaje. Mismo criterio que la
+  // pluvial: mixto = formato completo, porque la "Bomba N" del formulario no está atada a
+  // una bomba concreta del inventario.
+  sistemasMonofasicos: Set<string>;
   // Ventiladores de presurización de escaleras registrados en el edificio.
   // 0 significa "no sabemos", NO "no tiene" — ver la regla en itemAppliesToBuilding.
   fanCount: number;
@@ -410,6 +430,7 @@ export const EMPTY_SCOPE: BuildingScope = {
   soloIncendioDiesel: false,
   soloIncendioElectrico: false,
   pluvialMonofasica: false,
+  sistemasMonofasicos: new Set(),
   fanCount: 0,
 };
 
@@ -548,11 +569,12 @@ export const buildBuildingScope = (rows: EquipmentRow[]): BuildingScope => {
       ? conteos
       : [];
 
-  const bombasPluviales = rows.filter(
-    (r) => r.system === "achique_pluvial" && classifyEquipment(r) === "bomba"
-  );
-  const pluvialMonofasica =
-    bombasPluviales.length > 0 && bombasPluviales.every(esBombaPluvial110);
+  const sistemasMonofasicos = new Set<string>();
+  for (const sys of SISTEMAS_MONOFASICA) {
+    const bombas = rows.filter((r) => r.system === sys && classifyEquipment(r) === "bomba");
+    if (bombas.length > 0 && bombas.every(esBombaMonofasica110)) sistemasMonofasicos.add(sys);
+  }
+  const pluvialMonofasica = sistemasMonofasicos.has("achique_pluvial");
 
   return {
     systems,
@@ -579,8 +601,32 @@ export const buildBuildingScope = (rows: EquipmentRow[]): BuildingScope => {
     soloIncendioDiesel,
     soloIncendioElectrico,
     pluvialMonofasica,
+    sistemasMonofasicos,
     fanCount,
   };
+};
+
+// Sistema al que pertenece el ítem de una BOMBA, para la regla de monofásicas. null si el
+// ítem no es de transferencia, reforzadora o sumergible.
+const sistemaDelItem = (label: string): string | null => {
+  const g = norm(groupOf(label));
+  if (g === "bombas principales") return "transferencia_agua_potable";
+  if (reforzadoraUnitOf(groupOf(label)) !== null) return "reforzador_agua_potable";
+  if (g === "bombas sumergibles") return SUBMERSIBLE_SUBTYPE_TO_SYSTEM_NORM[norm(subtypeOf(label))] ?? null;
+  return null;
+};
+
+// Último segmento del label: el campo ("Voltaje L2-L3 (V)").
+const campoDe = (label: string) => {
+  const parts = label.split(" - ");
+  return parts[parts.length - 1].trim();
+};
+
+// ¿Es una línea de fase (L2-L3 / L1-L3) de una bomba que el inventario marca monofásica?
+const lineaDeFaseSobrante = (label: string, scope: BuildingScope): boolean => {
+  const sys = sistemaDelItem(label);
+  if (!sys || !scope.sistemasMonofasicos.has(sys)) return false;
+  return /^(voltaje|amperaje) l(2-l3|1-l3)( \((v|a)\))?$/.test(norm(campoDe(label)));
 };
 
 // Lo que SÍ se le pide a una pluvial monofásica de 110 V (ver `esBombaPluvial110`): por
@@ -623,6 +669,10 @@ const GROUP_TO_REQUIREMENT_NORM: Record<
 // filtro por subtipo (sumergibles) y presencia del equipo (resto). Debe usarse igual en el
 // render, el guardado y el PDF para que no se desincronicen.
 export const itemAppliesToBuilding = (label: string, scope: BuildingScope) => {
+  // Bomba monofásica de 110 V (transferencia, reforzadora, sanitario o pluvial): una sola
+  // línea de voltaje y de amperaje. Ver SISTEMAS_MONOFASICA.
+  if (lineaDeFaseSobrante(label, scope)) return false;
+
   const group = groupOf(label);
   const groupNorm = norm(group);
 
@@ -853,15 +903,13 @@ export const itemRetirado = (label: string) =>
     norm(label)
   );
 
-// Nombre del campo como se MUESTRA, según el inventario. En una pluvial de 110 V
-// (`scope.pluvialMonofasica`) no hay L1-L2: hay un solo voltaje y un solo amperaje, así que
-// "Voltaje L1-L2 (V)" se lee "Voltaje (V)", igual que en el foso del elevador. Solo cambia el
-// último segmento: el grupo y la unidad quedan intactos para agrupar. Lo usan el formulario
-// del técnico, el informe, el PDF y la vista previa del formato.
-export const etiquetaSegunInventario = (label: string, scope: BuildingScope): string =>
-  scope.pluvialMonofasica
-    ? label.replace(
-        /^(Bombas sumergibles - Sistema pluvial - Pluvial \d+ - Bomba \d+ - (?:Voltaje|Amperaje)) L1-L2 (\((?:V|A)\))$/i,
-        "$1 $2"
-      )
-    : label;
+// Nombre del campo como se MUESTRA, según el inventario. En una bomba monofásica de 110 V
+// (`scope.sistemasMonofasicos`) no hay L1-L2: hay un solo voltaje y un solo amperaje, así que
+// "Voltaje L1-L2 (V)" se lee "Voltaje (V)" y "Voltaje L1-L2" se lee "Voltaje", igual que en el
+// foso del elevador. Solo cambia el último segmento: el grupo y la unidad quedan intactos para
+// agrupar. Lo usan el formulario del técnico, el informe, el PDF y la vista previa del formato.
+export const etiquetaSegunInventario = (label: string, scope: BuildingScope): string => {
+  const sys = sistemaDelItem(label);
+  if (!sys || !scope.sistemasMonofasicos.has(sys)) return label;
+  return label.replace(/ - (Voltaje|Amperaje) L1-L2( \((?:V|A)\))?$/i, " - $1$2");
+};

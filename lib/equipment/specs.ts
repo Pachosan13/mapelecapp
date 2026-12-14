@@ -1,5 +1,5 @@
 import type { Database, Json } from "@/lib/database.types";
-import { isFireSystem } from "../bombas/checklistFilter.ts";
+import { isFireSystem, SISTEMAS_MONOFASICA } from "../bombas/checklistFilter.ts";
 
 type Category = Database["public"]["Tables"]["equipment"]["Row"]["equipment_type"];
 
@@ -25,10 +25,13 @@ export function buildSpecs(formData: FormData, kind: string): Record<string, num
     put("voltage", numOf("voltage"));
     put("pressure_psi", numOf("pressure_psi"));
     put("flow_gpm", numOf("flow_gpm"));
-    // Casilla «Monofásica 110 V» de las pluviales (ver esBombaPluvial110). Va aquí y no en
-    // SPECS_CLAVES_PERSISTENTES: el formulario la manda en cada edición, y así desmarcarla
-    // la borra. Solo vale para pluviales: si cambian el sistema, se cae sola.
-    if (formData.get("monofasica_110") === "1" && formData.get("system") === "achique_pluvial") {
+    // Selector «Alimentación: Trifásica / Monofásica 110 V» (ver SISTEMAS_MONOFASICA). Va aquí
+    // y no en SPECS_CLAVES_PERSISTENTES: el formulario lo manda en cada edición, y así volver a
+    // trifásica lo borra. Solo vale en esos sistemas: si cambian el sistema, se cae sola.
+    if (
+      formData.get("alimentacion") === "110v" &&
+      SISTEMAS_MONOFASICA.has(String(formData.get("system") ?? ""))
+    ) {
       specs.alimentacion = "110v";
     }
   } else if (kind === "panel_control") {
