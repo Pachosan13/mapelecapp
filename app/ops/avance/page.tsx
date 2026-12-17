@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { getPanamaTodayDateString } from "@/lib/dates/panama";
 import { fetchAllRows } from "@/lib/db/fetchAllRows";
 import { rangoDelMes } from "@/lib/equipo/resumen";
@@ -9,10 +9,12 @@ import {
   fueraDelPlan,
   programarMes,
   resumirAvance,
+  type EnPapel,
   type Estado,
   type PlanFila,
 } from "@/lib/avance/plan";
 import MesNav, { Cifra, elegirMes, nombreMes } from "@/components/ops/MesNav";
+import { marcarEnPapel, quitarEnPapel } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +58,15 @@ type ClienteSuelto = {
     };
   };
 };
+type ClientePapel = {
+  from: (t: string) => {
+    select: (c: string) => {
+      gte: (c: string, v: string) => {
+        lte: (c: string, v: string) => PromiseLike<{ data: EnPapel[] | null; error: unknown }>;
+      };
+    };
+  };
+};
 
 export default async function AvanceDelMesPage({
   searchParams,
@@ -72,7 +83,7 @@ export default async function AvanceDelMesPage({
   // `plan_mantenimiento` no está en lib/database.types.ts (igual que finding_status en
   // /ops/recomendaciones): se consulta con un cliente sin tipos y se tipa la fila a mano.
   const sinTipos = supabase as unknown as ClienteSuelto;
-  const [planRes, visitasRes] = await Promise.all([
+  const [planRes, visitasRes, papelRes, user] = await Promise.all([
     fetchAllRows<FilaPlan>((desde, hasta) =>
       sinTipos
         .from("plan_mantenimiento")
@@ -89,7 +100,15 @@ export default async function AvanceDelMesPage({
         .order("scheduled_for")
         .range(desde, hasta)
     ),
+    (supabase as unknown as ClientePapel)
+      .from("mantenimiento_en_papel")
+      .select("building_id,fecha")
+      .gte("fecha", rango.desde)
+      .lte("fecha", rango.hasta),
+    getCurrentUser(),
   ]);
+  const papel = papelRes.data ?? [];
+  const esGerente = user?.role === "ops_manager";
 
   const plan: PlanFila[] = (planRes.data ?? []).map((p) => ({
     building_id: p.building_id,
@@ -101,7 +120,7 @@ export default async function AvanceDelMesPage({
     tecnico: p.tecnico,
   }));
   const visitas = visitasRes.data ?? [];
-  const programados = programarMes(plan, visitas, mes, hoy);
+  const programados = programarMes(plan, visitas, mes, hoy, papel);
   const av = resumirAvance(programados, mes, hoy);
   const tecnicos = avancePorTecnico(programados);
   const fuera = fueraDelPlan(programados, visitas, mes);
@@ -110,7 +129,13 @@ export default async function AvanceDelMesPage({
   const dias = calendario(
     soloFaltan ? programados.filter((p) => p.estado !== "hecho") : programados
   );
-  const error = (planRes.error ?? visitasRes.error) as { message?: string } | null;
+  const error = (planRes.error ?? visitasRes.error ?? papelRes.error) as { message?: string } | null;
+  // Se puede marcar en papel en el mes en curso y en los pasados, nunca a futuro.
+  const fechaMax = rango.hasta < hoy ? rango.hasta : hoy;
+  const puedeMarcar = esGerente && mes <= mesActual;
+  const sinHacer = programados
+    .filter((p) => p.estado !== "hecho")
+    .sort((a, b) => a.building_name.localeCompare(b.building_name, "es"));
 
   const conMes = (q: Record<string, string>) => {
     const p = new URLSearchParams(q);
@@ -188,7 +213,8 @@ export default async function AvanceDelMesPage({
               ) : null}
             </div>
             <p className="mt-2 text-xs text-gray-500">
-              Cuenta como hecho el edificio con una visita completada en la app {esteMes ? "este" : "ese"} mes.
+              Cuenta como hecho el edificio con una visita completada en la app {esteMes ? "este" : "ese"} mes, o
+              marcado como hecho en papel.
               {esteMes ? " La raya marca hasta dónde debería ir el verde a hoy, según el día de cada edificio." : ""}
             </p>
           </div>
@@ -268,6 +294,56 @@ export default async function AvanceDelMesPage({
               })}
             </div>
           </div>
+          {puedeMarcar && sinHacer.length > 0 ? (
+            <form
+              action={marcarEnPapel}
+              className="mb-3 flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-4 text-sm sm:flex-row sm:flex-wrap sm:items-end"
+            >
+              <div className="sm:w-full">
+                <p className="font-medium text-gray-900">¿Se hizo en papel?</p>
+                <p className="mt-0.5 text-gray-500">
+                  Si el técnico lo hizo en la hoja y no en la app, márcalo aquí para que cuente. No se le manda nada al
+                  cliente.
+                </p>
+              </div>
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-gray-700">
+                Edificio
+                <select
+                  name="building_id"
+                  required
+                  defaultValue=""
+                  className="min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-gray-900"
+                >
+                  <option value="" disabled>
+                    Elige el edificio
+                  </option>
+                  {sinHacer.map((e) => (
+                    <option key={e.building_id} value={e.building_id}>
+                      {e.building_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-gray-700">
+                Fecha en que se hizo
+                <input
+                  type="date"
+                  name="fecha"
+                  required
+                  min={rango.desde}
+                  max={fechaMax}
+                  defaultValue={fechaMax}
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-gray-900"
+                />
+              </label>
+              <button
+                type="submit"
+                className="rounded-lg bg-gray-900 px-4 py-2 font-medium text-white hover:bg-gray-800"
+              >
+                Marcar como hecho
+              </button>
+            </form>
+          ) : null}
           {dias.length === 0 ? (
             <div className="rounded-2xl border border-gray-100 bg-white px-5 py-8 text-sm text-gray-500">
               {soloFaltan ? "No falta ninguno." : "Nada programado."}
@@ -294,7 +370,7 @@ export default async function AvanceDelMesPage({
                       {d.edificios.map((e) => (
                         <li
                           key={e.building_id}
-                          className="flex flex-col py-1 sm:grid sm:grid-cols-[minmax(0,1fr)_9rem_8rem] sm:items-baseline sm:gap-x-4"
+                          className="flex flex-col py-1 sm:grid sm:grid-cols-[minmax(0,1fr)_9rem_10rem] sm:items-baseline sm:gap-x-4"
                         >
                           <span className="min-w-0 text-gray-900">
                             {e.building_name}
@@ -308,14 +384,25 @@ export default async function AvanceDelMesPage({
                               {" · "}
                               <span className={ETIQUETA[e.estado].clase}>
                                 {ETIQUETA[e.estado].texto}
+                                {e.enPapel ? " en papel" : ""}
                                 {e.hechoEl ? ` ${diaCorto(e.hechoEl)}` : ""}
                               </span>
                             </span>
                           </span>
                           <span className={`hidden sm:block ${ETIQUETA[e.estado].clase}`}>
                             {ETIQUETA[e.estado].texto}
+                            {e.enPapel ? " en papel" : ""}
                             {e.hechoEl ? ` ${diaCorto(e.hechoEl)}` : ""}
                           </span>
+                          {e.enPapel && e.hechoEl && esGerente ? (
+                            <form action={quitarEnPapel} className="sm:col-start-3">
+                              <input type="hidden" name="building_id" value={e.building_id} />
+                              <input type="hidden" name="fecha" value={e.hechoEl} />
+                              <button type="submit" className="text-xs text-gray-500 underline hover:text-gray-900">
+                                Quitar marca de papel
+                              </button>
+                            </form>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
