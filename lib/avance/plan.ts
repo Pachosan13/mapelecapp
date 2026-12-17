@@ -23,9 +23,14 @@ export type Estado = "hecho" | "en_curso" | "atrasado" | "pendiente" | "no_se_hi
 export type Programado = PlanFila & {
   diaDelMes: number;
   estado: Estado;
-  /** Día (AAAA-MM-DD) de la primera visita completada del mes. */
+  /** Día (AAAA-MM-DD) de la primera visita completada del mes (o del registro en papel). */
   hechoEl: string | null;
+  /** Hecho solo en papel: no hay visita completada en la app ese mes. */
+  enPapel: boolean;
 };
+
+/** Mantenimiento hecho en hoja de papel que el gerente marcó en el Avance (17-dic-2026). */
+export type EnPapel = { building_id: string; fecha: string };
 
 export function tocaEnMes(p: Pick<PlanFila, "activo" | "meses">, mesNumero: number): boolean {
   return p.activo && (p.meses === null || p.meses.length === 0 || p.meses.includes(mesNumero));
@@ -40,20 +45,35 @@ function ultimoDia(mes: string): number {
  * Cruza el plan con las visitas del mes. `hoy` (AAAA-MM-DD) decide qué va atrasado: en un mes
  * pasado lo que no se hizo es «no se hizo»; en el mes en curso, «atrasado» si su día ya pasó;
  * en uno futuro todo está pendiente. Un edificio sin día se programa al último del mes.
+ * Lo marcado en papel cuenta como hecho, igual que una visita completada.
  */
-export function programarMes(plan: PlanFila[], visitas: VisitaMes[], mes: string, hoy: string): Programado[] {
+export function programarMes(
+  plan: PlanFila[],
+  visitas: VisitaMes[],
+  mes: string,
+  hoy: string,
+  papel: EnPapel[] = []
+): Programado[] {
   const mesNumero = Number(mes.slice(5, 7));
   const fin = ultimoDia(mes);
   const hechoEl = new Map<string, string>();
   const enCurso = new Set<string>();
+  const marcar = (id: string, dia: string) => {
+    const previo = hechoEl.get(id);
+    if (!previo || dia < previo) hechoEl.set(id, dia);
+  };
+  const enApp = new Set<string>();
   for (const v of visitas) {
     if (!v.building_id || v.scheduled_for.slice(0, 7) !== mes) continue;
     if (v.status === "completed") {
-      const previo = hechoEl.get(v.building_id);
-      if (!previo || v.scheduled_for < previo) hechoEl.set(v.building_id, v.scheduled_for);
+      marcar(v.building_id, v.scheduled_for);
+      enApp.add(v.building_id);
     } else if (v.status === "in_progress") {
       enCurso.add(v.building_id);
     }
+  }
+  for (const p of papel) {
+    if (p.fecha.slice(0, 7) === mes) marcar(p.building_id, p.fecha);
   }
   const mesDeHoy = hoy.slice(0, 7);
   const diaDeHoy = Number(hoy.slice(8, 10));
@@ -68,7 +88,7 @@ export function programarMes(plan: PlanFila[], visitas: VisitaMes[], mes: string
       else if (mes < mesDeHoy) estado = "no_se_hizo";
       else if (mes === mesDeHoy && diaDelMes < diaDeHoy) estado = "atrasado";
       else estado = "pendiente";
-      return { ...p, diaDelMes, estado, hechoEl: hecho };
+      return { ...p, diaDelMes, estado, hechoEl: hecho, enPapel: hecho !== null && !enApp.has(p.building_id) };
     })
     .sort((a, b) => a.diaDelMes - b.diaDelMes || a.building_name.localeCompare(b.building_name, "es"));
 }

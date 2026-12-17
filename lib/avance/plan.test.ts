@@ -100,3 +100,31 @@ describe("programarMes (hoy 12-dic)", () => {
     assert.deepEqual(fueraDelPlan(r, visitas, "2026-12"), ["x"]);
   });
 });
+
+describe("programarMes con mantenimientos en papel (17-dic)", () => {
+  const plan = [p("a", { dia: 1 }), p("b", { dia: 3 }), p("c", { dia: 5 })];
+  it("lo marcado en papel cuenta como hecho, con su fecha, y se distingue de la app", () => {
+    const r = programarMes(plan, [v("b", "completed", "2026-12-04")], "2026-12", "2026-12-17", [
+      { building_id: "a", fecha: "2026-12-01" },
+    ]);
+    const a = r.find((x) => x.building_id === "a")!;
+    const b = r.find((x) => x.building_id === "b")!;
+    const c = r.find((x) => x.building_id === "c")!;
+    assert.equal(a.estado, "hecho");
+    assert.equal(a.hechoEl, "2026-12-01");
+    assert.equal(a.enPapel, true);
+    assert.equal(b.enPapel, false);
+    assert.equal(c.estado, "atrasado");
+    assert.equal(resumirAvance(r, "2026-12", "2026-12-17").hechos, 2);
+  });
+  it("si también hay visita en la app no se marca como papel; el papel de otro mes no cuenta", () => {
+    const r = programarMes(plan, [v("a", "completed", "2026-12-02")], "2026-12", "2026-12-17", [
+      { building_id: "a", fecha: "2026-12-01" },
+      { building_id: "c", fecha: "2026-11-28" },
+    ]);
+    const a = r.find((x) => x.building_id === "a")!;
+    assert.equal(a.enPapel, false);
+    assert.equal(a.hechoEl, "2026-12-01");
+    assert.equal(r.find((x) => x.building_id === "c")!.estado, "atrasado");
+  });
+});
