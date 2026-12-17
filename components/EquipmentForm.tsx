@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { SYSTEMS, KINDS } from "@/lib/equipment/systems";
+import { SISTEMAS_MONOFASICA } from "@/lib/bombas/checklistFilter";
 
 const STARTERS: [string, string][] = [
   ["arrancador_suave", "Arrancador suave"],
@@ -176,24 +177,25 @@ export default function EquipmentForm({
             <NumField label="Voltaje (V)" name="voltage" defaultValue={spec("voltage")} />
             <NumField label="Presión (PSI)" name="pressure_psi" defaultValue={spec("pressure_psi")} />
             <NumField label="Caudal (GPM)" name="flow_gpm" defaultValue={spec("flow_gpm")} />
-            {/* Pluviales de 110 V (William, Paseo Drive, 12-dic-2026): ver esBombaPluvial110. */}
-            {system === "achique_pluvial" && (
-              <label className="col-span-2 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  name="monofasica_110"
-                  value="1"
-                  defaultChecked={spec("alimentacion") === "110v"}
-                  className="mt-1"
-                />
-                <span>
-                  Monofásica 110 V, conectada a tomacorriente
-                  <span className="block text-xs text-gray-500">
-                    Si todas las pluviales del edificio la tienen marcada, el formato pide solo
-                    voltaje, amperaje, check valve y estado del foso (sin sensores ni panel).
-                  </span>
+            {/* Trifásica / monofásica 110 V (William: pluviales 12-dic, todos los sistemas
+                14-dic-2026). Ver SISTEMAS_MONOFASICA en lib/bombas/checklistFilter. */}
+            {SISTEMAS_MONOFASICA.has(system) && (
+              <div className="col-span-2">
+                <label className="mb-1 block text-sm font-medium">Alimentación</label>
+                <select
+                  name="alimentacion"
+                  defaultValue={spec("alimentacion") === "110v" ? "110v" : "trifasica"}
+                  className={inputCls}
+                >
+                  <option value="trifasica">Trifásica (L1-L2, L2-L3, L1-L3)</option>
+                  <option value="110v">Monofásica 110 V</option>
+                </select>
+                <span className="mt-1 block text-xs text-gray-500">
+                  {system === "achique_pluvial"
+                    ? "Si todas las pluviales del edificio son monofásicas, el formato pide solo voltaje, amperaje, check valve y estado del foso (sin sensores ni panel)."
+                    : "Si todas las bombas de este sistema en el edificio son monofásicas, el formato pide un solo voltaje y un solo amperaje por bomba."}
                 </span>
-              </label>
+              </div>
             )}
           </div>
         )}
